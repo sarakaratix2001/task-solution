@@ -30,11 +30,12 @@ variables:
 
 targets:
   dev:
-    mode: development          # job name prefixed "[dev <who deployed>]", schedule paused
+    mode: development          
     default: true
     variables:
       catalog: favorita_dev
       secret_scope: favorita-dev
+    
 
   prod:
     mode: production

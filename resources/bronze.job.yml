@@ -1,10 +1,10 @@
-# Bronze job: start log -> land -> one task per source file (parallel) -> end log.
-# No cluster definitions: tasks run on serverless compute (the only option on Free Edition).
+# Bronze job: setup (catalog/schema/volume) -> one task per CSV file, in parallel.
+# No cluster definitions: tasks run on serverless compute.
 resources:
   jobs:
     favorita_bronze:
       name: favorita-bronze-${bundle.target}
-      description: Kaggle CSVs -> bronze Delta tables, one task per file, with job- and task-level run logs
+      description: CSV files in the raw volume -> bronze Delta tables (create on first run, then append new rows only)
       tags:
         project: favorita
         layer: bronze
@@ -21,71 +21,38 @@ resources:
         - {name: catalog,      default: "${var.catalog}"}
         - {name: schema,       default: "${var.schema}"}
         - {name: secret_scope, default: "${var.secret_scope}"}
-        - {name: job_id,       default: "{{job.id}}"}
-        - {name: job_run_id,   default: "{{job.run_id}}"}
 
       tasks:
-        - task_key: job_start
+        - task_key: setup
           notebook_task:
-            notebook_path: ../notebooks/00_job_start.py
-            base_parameters: {task_key: "{{task.name}}"}
-
-        - task_key: land
-          depends_on: [{task_key: job_start}]
-          max_retries: 2
-          min_retry_interval_millis: 60000
-          notebook_task:
-            notebook_path: ../notebooks/01_land.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/00_setup.ipynb
 
         - task_key: bronze_train
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_train.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/bronze/bronze_train.ipynb
 
         - task_key: bronze_test
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_test.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/bronze/bronze_test.ipynb
 
         - task_key: bronze_stores
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_stores.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/bronze/bronze_stores.ipynb
 
         - task_key: bronze_oil
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_oil.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/bronze/bronze_oil.ipynb
 
         - task_key: bronze_holidays
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_holidays.py
-            base_parameters: {task_key: "{{task.name}}"}
+            notebook_path: ../notebooks/bronze/bronze_holidays.ipynb
 
         - task_key: bronze_transactions
-          depends_on: [{task_key: land}]
+          depends_on: [{task_key: setup}]
           notebook_task:
-            notebook_path: ../notebooks/bronze/bronze_transactions.py
-            base_parameters: {task_key: "{{task.name}}"}
-
-        - task_key: job_end
-          run_if: ALL_DONE          # runs even when a task failed, so the run is always closed in the log
-          depends_on:
-            - {task_key: land}
-            - {task_key: bronze_train}
-            - {task_key: bronze_test}
-            - {task_key: bronze_stores}
-            - {task_key: bronze_oil}
-            - {task_key: bronze_holidays}
-            - {task_key: bronze_transactions}
-          notebook_task:
-            notebook_path: ../notebooks/99_job_end.py
-            base_parameters:
-              task_key: "{{task.name}}"
-              expected_tasks: land,bronze_train,bronze_test,bronze_stores,bronze_oil,bronze_holidays,bronze_transactions
+            notebook_path: ../notebooks/bronze/bronze_transactions.ipynb
