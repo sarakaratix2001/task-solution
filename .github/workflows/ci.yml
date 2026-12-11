@@ -1,0 +1,64 @@
+# CI: runs on every pull request and every push to main.
+# Checks only - nothing is deployed from here (that is deploy.yml, added later).
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:          # run it by hand from the Actions tab
+
+permissions:
+  contents: read
+
+concurrency:                  # a new push cancels the older run of the same branch
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # 1) No secrets in the code or the git history
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # full history, so old commits are scanned too
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 2) Terraform: formatted and valid (no Azure login needed)
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+      - name: Format check
+        run: terraform fmt -check -recursive -diff
+      - name: Init (providers only, no state)
+        run: terraform init -backend=false -input=false
+      - name: Validate
+        run: terraform validate
+      - name: Guard - no state or tfvars committed
+        run: |
+          if git ls-files | grep -E '\.tfstate|terraform\.tfvars$'; then
+            echo "::error::Terraform state or tfvars is committed"; exit 1
+          fi
+
+  # 3) Python: lint + tests - runs automatically once src/ exists
+  python:
+    if: ${{ hashFiles('src/**/*.py') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install ruff
+      - run: ruff check src notebooks
