@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "favorita"
+version = "0.1.0"
+description = "Favorita hybrid time-series forecasting: ETL, features, models"
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6", "kaggle>=1.6"]
+
+[project.optional-dependencies]
+local = ["pyspark>=3.5", "pandas>=2", "pyarrow>=14"]
+model = ["lightgbm>=4", "mlflow>=2.14", "shap>=0.45", "hyperopt>=0.2.7"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110

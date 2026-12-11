@@ -1,0 +1,21 @@
+# secrets and local config
+.env
+infra/terraform/terraform.tfvars
+infra/terraform/*.tfstate*
+infra/terraform/.terraform/
+infra/terraform/*_override.tf
+
+# environments and caches
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+.pytest_cache/
+
+# data and generated output
+data/
+reports/
+
+# Databricks bundle state
+.databricks/
