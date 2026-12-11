@@ -1,0 +1,51 @@
+# Databricks Asset Bundle - the workloads (jobs + code).
+# The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
+bundle:
+  name: favorita
+
+sync:
+  include:
+    - src/**
+    - notebooks/**
+  exclude:
+    - data/**
+    - infra/**
+    - "**/__pycache__/**"
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog created by Terraform for this environment
+  schema:
+    default: favorita
+  secret_scope:
+    description: Key Vault-backed secret scope created by Terraform
+  schedule_pause_status:
+    default: PAUSED
+  run_as_sp:
+    description: Application ID of the GitHub Actions identity (set by CI for prod)
+    default: ""
+
+targets:
+  dev:
+    mode: development          # job name prefixed "[dev <who deployed>]", schedule paused
+    default: true
+    variables:
+      catalog: favorita_dev
+      secret_scope: favorita-dev
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
+    variables:
+      catalog: favorita_prod
+      secret_scope: favorita-prod
+      schedule_pause_status: UNPAUSED
+    run_as:
+      service_principal_name: ${var.run_as_sp}
+    permissions:
+      - level: CAN_VIEW
+        group_name: users

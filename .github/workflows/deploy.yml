@@ -1,0 +1,74 @@
+# CD with Databricks Asset Bundles
+#   push to a layer branch (bronze, silver, gold, model) -> deploy to DEV; the job is ready to run
+#   tag v*                                              -> deploy to PROD after approval
+name: Deploy
+
+on:
+  push:
+    branches: ["bronze", "silver", "gold", "model"]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      run_job:
+        description: "Also run the job after deploying to dev"
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write          # GitHub OIDC token -> Entra ID (no stored password)
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_type == 'tag' && 'prod' || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+  DATABRICKS_AUTH_TYPE: azure-cli
+
+jobs:
+  dev:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: databricks/setup-cli@main
+      - name: Validate bundle
+        run: databricks bundle validate -t dev
+      - name: Deploy to dev
+        run: databricks bundle deploy -t dev
+      - name: Run the job (manual trigger only)
+        if: inputs.run_job == true
+        run: databricks bundle run favorita_bronze -t dev
+      - name: Summary
+        run: |
+          echo "### Deployed \`${GITHUB_REF_NAME}\` @ ${GITHUB_SHA::7} to dev" >> "$GITHUB_STEP_SUMMARY"
+          databricks bundle summary -t dev >> "$GITHUB_STEP_SUMMARY"
+
+  prod:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: prod                     # required reviewers
+    env:
+      BUNDLE_VAR_run_as_sp: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Only commits already on main can be released
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+      - run: databricks bundle deploy -t prod
+      - run: databricks bundle summary -t prod >> "$GITHUB_STEP_SUMMARY"
