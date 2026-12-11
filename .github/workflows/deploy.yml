@@ -1,21 +1,23 @@
-# CD with Databricks Asset Bundles
-#   push to a layer branch (bronze, silver, gold, model) -> deploy to DEV; the job is ready to run
-#   tag v*                                              -> deploy to PROD after approval
+# CD with Databricks Asset Bundles - no stored password:
+# the Databricks CLI exchanges GitHub's OIDC token for an Entra ID token itself.
+#   push to any branch except main -> deploy to DEV
+#   Actions -> Deploy -> Run workflow (choose branch, optionally run the job)
+#   tag v*                         -> deploy to PROD after approval
 name: Deploy
 
 on:
   push:
-    branches-ignore: ["main"]     # any branch you push to -> deploy to dev
-    tags: ["v*"]                  # version tags -> prod
+    branches-ignore: ["main"]
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       run_job:
         description: "Also run the job after deploying to dev"
         type: boolean
         default: false
-        
+
 permissions:
-  id-token: write          # GitHub OIDC token -> Entra ID (no stored password)
+  id-token: write          # lets the job request a GitHub OIDC token
   contents: read
 
 concurrency:
@@ -24,7 +26,9 @@ concurrency:
 
 env:
   DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
-  DATABRICKS_AUTH_TYPE: azure-cli
+  DATABRICKS_AUTH_TYPE: github-oidc-azure
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
 
 jobs:
   dev:
@@ -33,28 +37,26 @@ jobs:
     environment: dev
     steps:
       - uses: actions/checkout@v5
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
       - uses: databricks/setup-cli@main
+      - name: Who am I (proves the OIDC login)
+        run: databricks current-user me --output json | python3 -c "import json,sys; u=json.load(sys.stdin); print('logged in as', u.get('displayName'), u.get('userName'))"
       - name: Validate bundle
         run: databricks bundle validate -t dev
       - name: Deploy to dev
         run: databricks bundle deploy -t dev
-      - name: Run the job (manual trigger only)
+      - name: Run the job
         if: inputs.run_job == true
         run: databricks bundle run favorita_bronze -t dev
       - name: Summary
+        if: always()
         run: |
-          echo "### Deployed \`${GITHUB_REF_NAME}\` @ ${GITHUB_SHA::7} to dev" >> "$GITHUB_STEP_SUMMARY"
-          databricks bundle summary -t dev >> "$GITHUB_STEP_SUMMARY"
+          echo "### ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} -> dev" >> "$GITHUB_STEP_SUMMARY"
+          databricks bundle summary -t dev >> "$GITHUB_STEP_SUMMARY" || true
 
   prod:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
-    environment: prod                     # required reviewers
+    environment: prod
     env:
       BUNDLE_VAR_run_as_sp: ${{ secrets.AZURE_CLIENT_ID }}
     steps:
@@ -63,11 +65,6 @@ jobs:
           fetch-depth: 0
       - name: Only commits already on main can be released
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
-      - uses: azure/login@v2
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          allow-no-subscriptions: true
       - uses: databricks/setup-cli@main
       - run: databricks bundle validate -t prod
       - run: databricks bundle deploy -t prod
