@@ -3,6 +3,7 @@ Unity Catalog setup and CSV -> Delta bronze loading."""
 from __future__ import annotations
 
 import os
+from os import path
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
@@ -18,7 +19,7 @@ def get_spark() -> SparkSession:
     From VS Code: Databricks Connect, so the code runs against the workspace and its Unity Catalog."""
     if is_databricks():
         return SparkSession.builder.getOrCreate()
-    from databricks.connect import DatabricksSession  # pip install databricks-connect
+    from databricks.connect import DatabricksSession  
     return DatabricksSession.builder.serverless(True).getOrCreate()
 
 
@@ -78,9 +79,8 @@ def ensure_catalog(catalog: str, schema: str) -> None:
 
 
 # ------------------------------------------------------------------ CSV -> Delta (bronze)
-def read_csv(path: str) -> DataFrame:
-    """Read CSV files with comma delimiter, inferred types and audit columns."""
-
+def read_csv(spark: SparkSession, path: str) -> DataFrame:
+    spark.conf.set("spark.sql.files.maxPartitionBytes", "128m") 
     return (
         get_spark().read
         .option("header", True)
@@ -106,6 +106,7 @@ def load_bronze(
     target = full_name(catalog, schema, table)
 
     source = read_csv(
+        spark,
         f"{raw_path(catalog, schema)}/{file_glob}"
     )
 

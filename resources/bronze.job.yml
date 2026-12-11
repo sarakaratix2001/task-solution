@@ -1,10 +1,10 @@
-# Bronze job: setup (catalog/schema/volume) -> one task per CSV file, in parallel.
+# Bronze job: one task per CSV file, in parallel. Catalog, schema and volumes come from Terraform.
 # No cluster definitions: tasks run on serverless compute.
 resources:
   jobs:
     favorita_bronze:
       name: favorita-bronze-${bundle.target}
-      description: CSV files in the raw volume -> bronze Delta tables (create on first run, then append new rows only)
+      description: CSV files in the raw volume -> bronze Delta tables (created on first run, overwritten when the row count changes)
       tags:
         project: favorita
         layer: bronze
@@ -23,36 +23,38 @@ resources:
         - {name: secret_scope, default: "${var.secret_scope}"}
 
       tasks:
-        - task_key: setup
-          notebook_task:
-            notebook_path: ../notebooks/00_setup.ipynb
-
         - task_key: bronze_train
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_train.ipynb
 
         - task_key: bronze_test
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_test.ipynb
 
         - task_key: bronze_stores
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_stores.ipynb
 
         - task_key: bronze_oil
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_oil.ipynb
 
         - task_key: bronze_holidays
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_holidays.ipynb
 
         - task_key: bronze_transactions
-          depends_on: [{task_key: setup}]
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_transactions.ipynb
+
+        - task_key: job_logs
+          run_if: ALL_DONE          # runs even when a bronze task failed
+          depends_on:
+            - {task_key: bronze_train}
+            - {task_key: bronze_test}
+            - {task_key: bronze_stores}
+            - {task_key: bronze_oil}
+            - {task_key: bronze_holidays}
+            - {task_key: bronze_transactions}
+          notebook_task:
+            notebook_path: ../notebooks/bronze/job_logs.ipynb
