@@ -89,8 +89,6 @@ def read_csv(spark: SparkSession, path: str) -> DataFrame:
         .option("mode", "FAILFAST")
         .option("dateFormat", "yyyy-MM-dd")
         .csv(path)
-        .withColumn("_source_file", F.col("_metadata.file_path"))
-        .withColumn("_ingested_at", F.current_timestamp())
     )
 
 
@@ -131,8 +129,9 @@ def load_bronze(
     existing = spark.table(target)
     existing_count = existing.count()
 
-    # No new data: return existing DataFrame.
-    if new_count == existing_count:
+    # No new data and same columns: return existing DataFrame.
+    # (Different columns, e.g. old audit columns still in the table -> overwrite below.)
+    if new_count == existing_count and existing.columns == source.columns:
         return existing
 
     # New data: overwrite Delta table.
@@ -145,3 +144,50 @@ def load_bronze(
     )
 
     return spark.table(target)
+
+
+# ------------------------------------------------------------------ job log
+JOB_LOG_TABLE = "job_log"
+
+
+def get_job_ids() -> dict[str, str]:
+    return {name: get_param(name, "manual")
+            for name in ("job_id", "job_run_id", "task_key", "task_run_id")}
+
+
+def get_task_run_ids(job_run_id: str) -> dict[str, str]:
+    if not job_run_id.isdigit():
+        return {}
+    from databricks.sdk import WorkspaceClient  # preinstalled on Databricks
+    run = WorkspaceClient().jobs.get_run(int(job_run_id))
+    return {t.task_key: str(t.run_id) for t in (run.tasks or [])}
+
+
+def write_job_log(catalog: str, schema: str, sources: dict[str, str],
+                  job_id: str, job_run_id: str) -> DataFrame:
+   
+    import glob
+
+    spark = get_spark()
+    task_ids = get_task_run_ids(job_run_id)
+    rows = []
+    for table, file_glob in sources.items():
+        target = full_name(catalog, schema, table)
+        files = sorted(glob.glob(f"{raw_path(catalog, schema)}/{file_glob}"))
+        ids = (job_id, job_run_id, table, task_ids.get(table))
+        if spark.catalog.tableExists(target):
+            df = spark.table(target)
+            last_write = DeltaTable.forName(spark, target).history(1).first()["timestamp"]
+            rows.append((*ids, table, df.count(), len(df.columns),
+                         ", ".join(df.columns), ", ".join(files), last_write))
+        else:
+            rows.append((*ids, table, None, None, None, ", ".join(files), None))
+
+    log = (spark.createDataFrame(rows, "job_id string, _job_run_id string, task_key string, "
+                                       "task_run_id string, table_name string, "
+                                       "rows long, columns int, column_names string, "
+                                       "_source_file string, _ingested_at timestamp")
+           .withColumn("logged_at", F.current_timestamp()))
+    log.write.format("delta").mode("append").option("mergeSchema", "true") \
+       .saveAsTable(full_name(catalog, schema, JOB_LOG_TABLE))
+    return log

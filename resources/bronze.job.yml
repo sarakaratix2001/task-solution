@@ -21,31 +21,39 @@ resources:
         - {name: catalog,      default: "${var.catalog}"}
         - {name: schema,       default: "${var.schema}"}
         - {name: secret_scope, default: "${var.secret_scope}"}
+        - {name: job_id,       default: "{{job.id}}"}
+        - {name: job_run_id,   default: "{{job.run_id}}"}
 
       tasks:
         - task_key: bronze_train
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_train.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: bronze_test
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_test.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: bronze_stores
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_stores.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: bronze_oil
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_oil.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: bronze_holidays
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_holidays.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: bronze_transactions
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_transactions.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
 
         - task_key: job_logs
           run_if: ALL_DONE          # runs even when a bronze task failed
@@ -58,3 +66,4 @@ resources:
             - {task_key: bronze_transactions}
           notebook_task:
             notebook_path: ../notebooks/bronze/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
