@@ -51,14 +51,22 @@ jobs:
             echo "::error::Terraform state or tfvars is committed"; exit 1
           fi
 
-  # 3) Python: lint + tests - runs automatically once src/ exists
+  # 3) Python: lint - skips itself until src/ or notebooks/ contain Python files
   python:
-    if: ${{ hashFiles('src/**/*.py') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Any Python code yet?
+        id: code
+        run: |
+          if find src notebooks -name '*.py' 2>/dev/null | grep -q .; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"; echo "No Python code yet - lint skipped"
+          fi
       - uses: actions/setup-python@v5
+        if: steps.code.outputs.found == 'true'
         with:
           python-version: "3.11"
-      - run: pip install ruff
-      - run: ruff check src notebooks
+      - if: steps.code.outputs.found == 'true'
+        run: pip install ruff && ruff check src notebooks
