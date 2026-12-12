@@ -63,6 +63,13 @@ variables:
   # Gold table name (in ${var.gold_schema})
   ml_sales_forecast_table:
     default: gold_ml_sales_forecast
+  sales_features_table:
+    default: gold_sales_features
+  sales_split_table:
+    default: gold_sales_split
+  train_start:
+    description: First day of the training period; before that some families have recording gaps
+    default: "2015-06-01"
   train_end:
     description: Last day of the training period; the test period starts the day after
     default: "2017-07-30"

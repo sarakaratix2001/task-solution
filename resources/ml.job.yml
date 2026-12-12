@@ -1,0 +1,53 @@
+# ML job: gold table -> feature table and train/validation/test split.
+# Training tasks are added here and depend on both (depends_on: sales_features and train_test_split).
+resources:
+  jobs:
+    favorita_ml:
+      name: favorita-ml-${bundle.target}
+      description: Prepares the model input, features for the Feature Store and the train-test split
+      tags:
+        project: favorita
+        layer: ml
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+
+      # Job parameters reach every notebook as widgets (read with utils.get_param)
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.gold_schema}"}
+        - {name: source_schema, default: "${var.gold_schema}"}
+        - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
+        - {name: train_start,   default: "${var.train_start}"}
+        - {name: train_end,     default: "${var.train_end}"}
+        - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      tasks:
+        - task_key: sales_features
+          notebook_task:
+            notebook_path: ../notebooks/ml/sales_features.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_features_table}"
+              source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: train_test_split
+          notebook_task:
+            notebook_path: ../notebooks/ml/train_test_split.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_split_table}"
+              source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: job_logs
+          run_if: ALL_DONE          # runs even when a task failed
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

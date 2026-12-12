@@ -195,6 +195,13 @@ def lag_days(df: DataFrame, column: str, name: str, days: int = 16) -> DataFrame
     return df.withColumn("date", F.date_add("date", days)).withColumnRenamed(column, name)
 
 
+def past(days_ago: int, days: int = 1, keys: tuple[str, ...] = ("store_nbr", "family")):
+    """Features: window over `days` calendar days that ends `days_ago` days before each row.
+    past(21) is the single day 21 days ago, past(16, 28) the 28 days up to 16 days ago."""
+    day_number = F.datediff("date", F.lit("2013-01-01"))
+    return Window.partitionBy(*keys).orderBy(day_number).rangeBetween(-(days_ago + days - 1), -days_ago)
+
+
 def fill_oil(oil: DataFrame) -> DataFrame:
     """One row per calendar day, weekends included; a day without a price gets the last known price.
     Only past prices are used, so nothing leaks from the future. Days before the first price stay NULL."""
@@ -203,6 +210,22 @@ def fill_oil(oil: DataFrame) -> DataFrame:
     return (days.join(oil, "date", "left")
             .withColumn("is_filled", F.col("dcoilwtico").isNull())
             .withColumn("dcoilwtico", F.last("dcoilwtico", ignorenulls=True).over(past)))
+
+
+def split_by_date(df: DataFrame, train_start: str, train_end: str, days: int = 16) -> DataFrame:
+    """Add the column split, from the date only:
+      test:       after train_end
+      validation: the last `days` days up to train_end
+      train:      the days before that, from train_start
+    Train and validation leave out the days before the first sale of a store and family, and series that never sold."""
+    keys = ["store_nbr", "family"]
+    first_sale = (df.filter((F.col("date") <= train_end) & (F.col("sales") > 0))
+                  .groupBy(*keys).agg(F.min("date").alias("first_sale")))
+    is_test = F.col("date") > train_end
+    is_sold = (F.col("date") >= train_start) & (F.col("date") >= F.col("first_sale"))
+    return (df.join(first_sale, keys, "left").filter(is_test | is_sold).drop("first_sale")
+            .withColumn("split", F.when(is_test, "test")
+                        .when(F.col("date") > F.date_sub(F.lit(train_end), days), "validation").otherwise("train")))
 
 
 # What kind of value each gold column holds. Feature engineering picks its columns from here.
@@ -218,22 +241,31 @@ FEATURE_TYPES = {
 }
 
 
-def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:
-    """Write df to the Delta table target (overwrite); used for silver and gold.
+def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str = "",
+               always: bool = False) -> DataFrame:
+    """Write df to the Delta table target (overwrite); used for silver, gold and the features.
     Skipped when none of the source tables changed since target was written.
-    Job parameter force=true always writes: use it after changing the notebook code."""
+    Job parameter force=true always writes: use it after changing the notebook code.
+    always=True writes every time, for tables that also depend on job parameters.
+    primary_key, e.g. "store_nbr, date TIMESERIES": makes the table usable in the Databricks Feature Store."""
     spark = get_spark()
     source_times = {source: last_write(source) for source in sources}
     missing = [source for source, time in source_times.items() if time is None]
     if missing:
         raise ValueError(f"source tables {missing} do not exist - run the previous layer's job first")
     target_time = last_write(target)
-    force = get_param("force", "false").lower() == "true"
+    force = always or get_param("force", "false").lower() == "true"
     if not force and target_time is not None and target_time >= max(source_times.values()):
         print(f"sources unchanged since {target} was written - nothing to do")
         return spark.table(target)
 
+    if primary_key and target_time is not None:
+        spark.sql(f"ALTER TABLE {target} DROP PRIMARY KEY IF EXISTS")
     df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(target)
+    if primary_key:
+        for column in primary_key.split(","):
+            spark.sql(f"ALTER TABLE {target} ALTER COLUMN {column.split()[0]} SET NOT NULL")
+        spark.sql(f"ALTER TABLE {target} ADD CONSTRAINT {target.split('.')[-1]}_pk PRIMARY KEY ({primary_key})")
     return spark.table(target)
 
 
