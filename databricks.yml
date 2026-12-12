@@ -31,11 +31,22 @@ variables:
   raw_schema:
     description: Schema holding the raw volume with the source CSVs
     default: favorita
-  log_catalog:
-    description: Catalog for job_log (legacy Hive metastore, outside Unity Catalog)
-    default: hive_metastore
 
   # Bronze table names (all in ${var.bronze_schema})
+  bronze_train_table:
+    default: bronze_train
+  bronze_test_table:
+    default: bronze_test
+  bronze_stores_table:
+    default: bronze_stores
+  bronze_oil_table:
+    default: bronze_oil
+  bronze_holidays_table:
+    default: bronze_holidays
+  bronze_transactions_table:
+    default: bronze_transactions
+
+  # Silver table names (all in ${var.silver_schema})
   train_table:
     default: train
   test_table:

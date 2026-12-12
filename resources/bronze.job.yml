@@ -22,7 +22,6 @@ resources:
         - {name: catalog,      default: "${var.catalog}"}
         - {name: schema,       default: "${var.bronze_schema}"}
         - {name: raw_schema,   default: "${var.raw_schema}"}
-        - {name: log_catalog,  default: "${var.log_catalog}"}
         - {name: secret_scope, default: "${var.secret_scope}"}
         - {name: job_id,       default: "{{job.id}}"}
         - {name: job_run_id,   default: "{{job.run_id}}"}
@@ -34,7 +33,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.train_table}"
+              table: "${var.bronze_train_table}"
               files: "train*.csv"
 
         - task_key: bronze_test
@@ -43,7 +42,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.test_table}"
+              table: "${var.bronze_test_table}"
               files: "test*.csv"
 
         - task_key: bronze_stores
@@ -52,7 +51,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.stores_table}"
+              table: "${var.bronze_stores_table}"
               files: "stores*.csv"
 
         - task_key: bronze_oil
@@ -61,7 +60,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.oil_table}"
+              table: "${var.bronze_oil_table}"
               files: "oil*.csv"
 
         - task_key: bronze_holidays
@@ -70,7 +69,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.holidays_table}"
+              table: "${var.bronze_holidays_table}"
               files: "holidays_events*.csv"
 
         - task_key: bronze_transactions
@@ -79,7 +78,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.transactions_table}"
+              table: "${var.bronze_transactions_table}"
               files: "transactions*.csv"
 
         - task_key: job_logs
