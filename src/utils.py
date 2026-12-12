@@ -6,7 +6,7 @@ import os
 from datetime import datetime, timezone
 
 from delta.tables import DeltaTable
-from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import DataFrame, SparkSession, Window
 from pyspark.sql import functions as F
 
 
@@ -193,6 +193,16 @@ def holiday_flags(holidays: DataFrame, locale: str, flags: dict[str, str],
 def lag_days(df: DataFrame, column: str, name: str, days: int = 16) -> DataFrame:
     """Gold: shift df by a number of calendar days, so a date gets the value of column from days earlier."""
     return df.withColumn("date", F.date_add("date", days)).withColumnRenamed(column, name)
+
+
+def fill_oil(oil: DataFrame) -> DataFrame:
+    """One row per calendar day, weekends included; a day without a price gets the last known price.
+    Only past prices are used, so nothing leaks from the future. Days before the first price stay NULL."""
+    days = oil.select(F.explode(F.sequence(F.min("date"), F.max("date"))).alias("date"))
+    past = Window.orderBy("date").rowsBetween(Window.unboundedPreceding, 0)
+    return (days.join(oil, "date", "left")
+            .withColumn("is_filled", F.col("dcoilwtico").isNull())
+            .withColumn("dcoilwtico", F.last("dcoilwtico", ignorenulls=True).over(past)))
 
 
 def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:

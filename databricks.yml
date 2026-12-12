@@ -63,6 +63,9 @@ variables:
   # Gold table name (in ${var.gold_schema})
   ml_sales_forecast_table:
     default: gold_ml_sales_forecast
+  train_end:
+    description: Last day of the training period; the test period starts the day after
+    default: "2017-07-30"
 
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform

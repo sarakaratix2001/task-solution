@@ -1,58 +1,135 @@
-"""Charts shared by the EDA and ML notebooks, so they all look the same."""
+"""Charts shared by the EDA and ML notebooks. Every chart is shown and, inside an MLflow run, saved to it."""
 from __future__ import annotations
 
+import re
+
 import matplotlib.pyplot as plt
+import mlflow
+import numpy as np
 import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.dates import DateFormatter, YearLocator
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
 INK, INK_LIGHT, GRID = "#191919", "#666666", "#e6e6e6"
+BLUES = LinearSegmentedColormap.from_list("blues", ["#eef5fe", "#9dc8f7", "#338ced", "#1757ac", "#0e3d7e"])
 
 
-def _axes(title: str, ylabel: str, size: tuple[float, float]):
-    fig, ax = plt.subplots(figsize=size, dpi=110)
-    ax.set_title(title, loc="left", fontsize=12, color=INK, pad=12)
+def canvas(title: str, size: tuple[float, float] = (11, 3.6), rows: int = 1, cols: int = 1, **kwargs):
+    """Figure and axes in the common style. Returns (fig, ax) or (fig, array of axes)."""
+    fig, axes = plt.subplots(rows, cols, figsize=size, dpi=100, **kwargs)
+    fig.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    for ax in np.atleast_1d(axes).flat:
+        ax.tick_params(colors=INK_LIGHT, length=0)
+        ax.spines[:].set_visible(False)
+        ax.grid(axis="y", color=GRID, linewidth=0.8)
+        ax.set_axisbelow(True)
+    return fig, axes
+
+
+def finish(fig) -> None:
+    """Show the chart; inside an MLflow run also save it, named after its title."""
+    fig.tight_layout()
+    if mlflow.active_run():
+        name = re.sub(r"[^a-z0-9]+", "_", fig.get_suptitle().lower()).strip("_")[:80]
+        mlflow.log_figure(fig, f"figures/{name}.png")
+    plt.show()
+    plt.close(fig)
+
+
+def line_chart(data: pd.Series, title: str, ylabel: str, marks: dict[str, str] | None = None,
+               band: tuple[pd.Series, pd.Series] | None = None, step: bool = False) -> None:
+    """One line over time. marks: {date: label} vertical lines. band: (low, high) shaded range. step: changes in jumps."""
+    fig, ax = canvas(title)
+    if band:
+        ax.fill_between(data.index, band[0], band[1], color=BLUE, alpha=0.15, linewidth=0)
+    ax.plot(data.index, data, color=BLUE, linewidth=1.6, drawstyle="steps-post" if step else "default")
     ax.set_ylabel(ylabel, color=INK_LIGHT)
-    ax.tick_params(colors=INK_LIGHT, length=0)
-    ax.spines[:].set_visible(False)
-    ax.set_axisbelow(True)
-    return fig, ax
-
-
-def line_chart(data: pd.Series, title: str, ylabel: str, marks: dict[str, str] | None = None) -> None:
-    """One line over time. marks = {date: label} draws a labelled vertical line."""
-    fig, ax = _axes(title, ylabel, (11, 3.4))
-    ax.plot(data.index, data.values, color=BLUE, linewidth=1.6)
-    ax.grid(axis="y", color=GRID, linewidth=0.8)
-    ax.set_ylim(bottom=min(0, data.min()), top=data.max() * 1.12)
+    ax.set_ylim(0, (band[1] if band else data).max() * 1.12)
     for date, label in (marks or {}).items():
         ax.axvline(pd.Timestamp(date), color=INK_LIGHT, linewidth=1.2, linestyle=(0, (5, 3)))
         ax.annotate(label, (pd.Timestamp(date), 1), xycoords=("data", "axes fraction"), xytext=(5, -10),
                     textcoords="offset points", fontsize=9, color=INK)
-    fig.tight_layout()
-    plt.show()
+    finish(fig)
+
+
+def panels(data: pd.DataFrame, title: str, cols: int = 3) -> None:
+    """One small line chart per column, each with its own scale."""
+    rows = -(-len(data.columns) // cols)
+    fig, axes = canvas(title, (11, 1.9 * rows + 0.6), rows, cols, sharex=True, squeeze=False)
+    for ax, name in zip(axes.flat, data.columns):
+        ax.plot(data.index, data[name], color=BLUE, linewidth=1.5)
+        ax.set_title(name, loc="left", fontsize=9, color=INK)
+        ax.set_ylim(bottom=0)
+        ax.locator_params(axis="y", nbins=4)
+        ax.xaxis.set_major_locator(YearLocator())
+        ax.xaxis.set_major_formatter(DateFormatter("%Y"))
+    for ax in axes.flat[len(data.columns):]:
+        ax.set_visible(False)
+    finish(fig)
 
 
 def bar_chart(data: pd.Series, title: str, ylabel: str = "", fmt: str = "{:,.0f}", highlight: list | None = None,
               baseline: float | None = None, horizontal: bool = False, labels: bool = True) -> None:
     """One bar per index value. highlight: these bars in colour, the rest grey. baseline: dashed reference line."""
-    size = (9, 0.36 * len(data) + 1.2) if horizontal else (11 if len(data) > 12 else 8, 3.4)
-    fig, ax = _axes(title, "" if horizontal else ylabel, size)
+    size = (9, 0.34 * len(data) + 1.3) if horizontal else (11 if len(data) > 12 else 8, 3.6)
+    fig, ax = canvas(title, size)
     names = [str(i) for i in data.index]
     colors = [BLUE if highlight is None or i in highlight else MUTED for i in data.index]
     if horizontal:
         bars = ax.barh(names, data.values, color=colors, height=0.6)
         ax.invert_yaxis()
+        ax.grid(visible=False)
         ax.set_xlabel(ylabel, color=INK_LIGHT)
         ax.set_xticks([])
         ax.margins(x=0.12)
     else:
         bars = ax.bar(names, data.values, color=colors, width=0.6)
-        ax.grid(axis="y", color=GRID, linewidth=0.8)
+        ax.set_ylabel(ylabel, color=INK_LIGHT)
         ax.margins(y=0.15)
     if labels:
         ax.bar_label(bars, [fmt.format(v) for v in data.values], padding=3, fontsize=9, color=INK,
                      bbox={"facecolor": "white", "edgecolor": "none", "pad": 1}, zorder=5)
     if baseline is not None:
         (ax.axvline if horizontal else ax.axhline)(baseline, color=INK_LIGHT, linewidth=1.5, linestyle=(0, (6, 4)))
-    fig.tight_layout()
-    plt.show()
+    finish(fig)
+
+
+def distribution(groups: dict[str, np.ndarray], title: str, ylabel: str, kind: str = "box") -> None:
+    """Compare the distribution of several groups. kind: box (middle 50%, whiskers 5-95%) or violin."""
+    fig, ax = canvas(title, (11 if len(groups) > 8 else 8, 3.8))
+    values, positions = list(groups.values()), range(1, len(groups) + 1)
+    if kind == "violin":
+        parts = ax.violinplot(values, positions, widths=0.8, showmedians=True, showextrema=False)
+        for body in parts["bodies"]:
+            body.set(facecolor=BLUE, alpha=0.45)
+        parts["cmedians"].set(color=INK, linewidth=1.5)
+    else:
+        ax.boxplot(values, positions=positions, widths=0.5, whis=(5, 95), showfliers=False, patch_artist=True,
+                   boxprops={"facecolor": BLUE, "alpha": 0.45, "linewidth": 0},
+                   medianprops={"color": INK, "linewidth": 1.5},
+                   whiskerprops={"color": INK_LIGHT}, capprops={"linewidth": 0})
+    ax.set_xticks(list(positions), [str(g) for g in groups])
+    ax.set_ylabel(ylabel, color=INK_LIGHT)
+    finish(fig)
+
+
+def heatmap(data: pd.DataFrame, title: str, label: str, size: tuple[float, float] = (11, 3.8),
+            fmt: str | None = None) -> None:
+    """Colour per cell, darker = higher, white = no value. fmt also writes the value in each cell."""
+    fig, ax = canvas(title, size)
+    ax.grid(visible=False)
+    image = ax.imshow(data.to_numpy(dtype=float), cmap=BLUES, aspect="auto")
+    ax.set_xticks(range(len(data.columns)), [str(c) for c in data.columns], rotation=90 if len(data.columns) > 12 else 0,
+                  fontsize=8)
+    ax.set_yticks(range(len(data.index)), [str(i) for i in data.index], fontsize=8)
+    if fmt:
+        middle = (data.min().min() + data.max().max()) / 2
+        for (y, x), value in np.ndenumerate(data.to_numpy(dtype=float)):
+            ax.text(x, y, fmt.format(value), ha="center", va="center", fontsize=8,
+                    color="white" if value > middle else INK)
+    bar = fig.colorbar(image, ax=ax, pad=0.01)
+    bar.outline.set_visible(False)
+    bar.ax.tick_params(colors=INK_LIGHT, length=0)
+    bar.set_label(label, color=INK_LIGHT)
+    finish(fig)
