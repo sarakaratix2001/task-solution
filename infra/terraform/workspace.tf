@@ -18,6 +18,8 @@ resource "azurerm_databricks_workspace" "this" {
   location                    = azurerm_resource_group.this.location
   sku                         = "premium" # needed for Key Vault-backed scopes and Unity Catalog
   managed_resource_group_name = "rg-${var.prefix}-dbw-managed"
+  # default_storage_firewall_enabled requires a vNet-injected workspace (custom_parameters.virtual_network_id + subnets).
+  # Unity Catalog storage access goes through the access connector in catalog.tf instead.
   custom_parameters { no_public_ip = true }
   tags = var.tags
 }

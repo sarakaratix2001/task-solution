@@ -18,4 +18,5 @@ dev = ["pytest>=8", "ruff>=0.5"]
 where = ["src"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
+builtins = ["display", "dbutils", "spark"]
