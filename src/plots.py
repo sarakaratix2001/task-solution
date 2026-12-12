@@ -11,6 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import DateFormatter, YearLocator
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
+GREEN, PURPLE = "#0f9d6b", "#9b3fb5"
 INK, INK_LIGHT, GRID = "#191919", "#666666", "#e6e6e6"
 # Correlations: orange = negative, grey = none, blue = positive
 DIVERGING = LinearSegmentedColormap.from_list("diverging", ["#a8430f", ORANGE, "#f0f0f0", BLUE, "#0e3d7e"])
@@ -137,3 +138,42 @@ def heatmap(data: pd.DataFrame, title: str, label: str, size: tuple[float, float
     bar.ax.tick_params(colors=INK_LIGHT, length=0)
     bar.set_label(label, color=INK_LIGHT)
     finish(fig)
+
+
+def acf_pacf(series: dict[str, pd.Series], title: str, lags: int = 42) -> None:
+    """ACF (left) and PACF (right) per series. Shaded: values this small can be chance.
+    Use it on sales to choose ARIMA settings, and on the errors of a model: there nothing should stick out."""
+    from statsmodels.graphics.tsaplots import plot_acf, plot_pacf
+
+    fig, axes = canvas(title, (11, 2.1 * len(series) + 0.6), len(series), 2, squeeze=False, sharex=True)
+    for row, (name, values) in zip(axes, series.items()):
+        for ax, plot, kind in zip(row, (plot_acf, plot_pacf), ("ACF", "PACF")):
+            plot(values.dropna(), ax=ax, title="", lags=lags, zero=False, color=BLUE, vlines_kwargs={"colors": BLUE}, markersize=3)
+            ax.set_title(f"{kind}: {name}", loc="left", fontsize=9, color=INK)
+            ax.set_ylim(-0.8, 1)
+            ax.set_xticks(range(0, lags + 1, 7))
+    for ax in axes[-1]:
+        ax.set_xlabel("days", color=INK_LIGHT)
+    finish(fig)
+
+
+def tuning_plots(trials: pd.DataFrame, param_names: list[str], name: str, top: int = 10) -> None:
+    """Best settings of a search: mean and standard deviation of both scores, and RMSLE per fold."""
+    best = trials.sort_values("rmsle_mean").head(top)
+    labels = []
+    for _, row in best.iterrows():
+        labels.append(", ".join(f"{param}={row[param]:.3g}" for param in param_names))
+
+    fig, axes = canvas(f"{name}: mean and standard deviation over the folds", (11, 0.36 * len(best) + 1.4), 1, 2, sharey=True)
+    for ax, score, label in [(axes[0], "rmsle", "RMSLE"), (axes[1], "nll", "negative log-likelihood")]:
+        ax.errorbar(best[f"{score}_mean"], range(len(best)), xerr=best[f"{score}_std"], fmt="o", color=BLUE,
+                    ecolor=MUTED, elinewidth=3, markersize=6)
+        ax.set_xlabel(f"{label}, lower is better", color=INK_LIGHT)
+    axes[0].set_yticks(range(len(best)), labels, fontsize=8)
+    axes[0].invert_yaxis()
+    finish(fig)
+
+    folds = best[[column for column in best.columns if column.startswith("rmsle_fold_")]].copy()
+    folds.index = labels
+    folds.columns = [column.replace("rmsle_fold_", "fold ") for column in folds.columns]
+    heatmap(folds, f"{name}: RMSLE per fold", "RMSLE", (11, 0.36 * len(best) + 1.2), fmt="{:.3f}")

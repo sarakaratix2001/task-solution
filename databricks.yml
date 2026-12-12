@@ -67,6 +67,19 @@ variables:
     default: gold_sales_features
   sales_split_table:
     default: gold_sales_split
+  forecast_base_table:
+    default: gold_forecast_base
+  forecast_xgboost_table:
+    default: gold_forecast_xgboost
+  forecast_hybrid_residual_table:
+    default: gold_forecast_hybrid_residual
+  forecast_hybrid_feature_table:
+    default: gold_forecast_hybrid_feature
+  model_scores_table:
+    default: gold_model_scores
+  sales_model:
+    description: Registered model; aliases base, xgboost, hybrid_residual, hybrid_feature and champion
+    default: favorita_sales_forecast
   train_start:
     description: First day of the training period; before that some families have recording gaps
     default: "2015-06-01"

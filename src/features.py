@@ -1,39 +1,48 @@
-"""Model features and their sklearn preprocessing, shared by the training notebooks."""
-from __future__ import annotations
-
+"""Feature columns and preprocessing for the training notebooks."""
 import numpy as np
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, OrdinalEncoder, StandardScaler
 
-from utils import FEATURE_TYPES
-
-# Columns of the feature table by the way they are prepared
 NUMBERS = ["oil_lag_16", "days_since_start", "zero_share_28"]
+
+# many small and a few very large values, so log1p first
 SKEWED = ["onpromotion", "onpromotion_avg_28", "transactions_lag_16",
           "sales_lag_21", "sales_lag_28", "sales_lag_35", "sales_lag_42",
           "sales_avg_7", "sales_avg_28", "sales_avg_91", "sales_std_28", "sales_weekday_avg"]
-ONE_HOT = ["store_type"]                                  # no order and only 5 values: 5 small columns
-LABELS = ["store_nbr", "family", "city", "state", "cluster", "day_of_week", "month", "day_of_month"]   # many values or an order
-BINARY = FEATURE_TYPES["binary"]
-FEATURES = [*NUMBERS, *SKEWED, *ONE_HOT, *LABELS, *BINARY]
+
+ONE_HOT = ["store_type"]     # only 5 values
+LABELS = ["store_nbr", "family", "city", "state", "cluster", "day_of_week", "month", "day_of_month"]
+
+BINARY = ["is_weekend", "is_payday", "is_national_holiday", "is_regional_holiday", "is_local_holiday",
+          "is_event", "is_earthquake", "is_work_day"]
+
+FEATURES = NUMBERS + SKEWED + ONE_HOT + LABELS + BINARY
 
 
-def build_pipeline() -> Pipeline:
-    """The preprocessing as one sklearn Pipeline, not fitted yet. Fit it on training rows only:
-    that is where it learns the medians, averages and categories."""
-    numbers = Pipeline(steps=[("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())])
-    skewed = Pipeline(steps=[("impute", SimpleImputer(strategy="median")),
-                             ("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")),
-                             ("scale", StandardScaler())])
-    # OrdinalEncoder is the label encoder for features: LabelEncoder only takes the target column
-    label_encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-    one_hot_encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-    preprocess = ColumnTransformer([("numbers", numbers, NUMBERS),
-                                    ("skewed", skewed, SKEWED),
-                                    ("one_hot", one_hot_encoder, ONE_HOT),
-                                    ("labels", label_encoder, LABELS),
-                                    ("binary", "passthrough", BINARY)],
-                                   verbose_feature_names_out=False).set_output(transform="pandas")
-    return Pipeline(steps=[("preprocess", preprocess)])
+def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
+    """Preprocessing pipeline. Fit it on the training rows only."""
+    numbers = Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("scale", StandardScaler()),
+    ])
+    skewed = Pipeline([
+        ("impute", SimpleImputer(strategy="median")),
+        ("log", FunctionTransformer(np.log1p, feature_names_out="one-to-one")),
+        ("scale", StandardScaler()),
+    ])
+    one_hot = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+    # OrdinalEncoder = label encoding for features (sklearn's LabelEncoder is only for the target)
+    labels = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+
+    preprocess = ColumnTransformer([
+        ("numbers", numbers, NUMBERS),
+        ("skewed", skewed, skewed_columns),
+        ("one_hot", one_hot, ONE_HOT),
+        ("labels", labels, LABELS),
+        ("binary", "passthrough", BINARY),
+    ], verbose_feature_names_out=False)
+    preprocess.set_output(transform="pandas")
+
+    return Pipeline([("preprocess", preprocess)])
