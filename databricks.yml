@@ -1,7 +1,7 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
 bundle:
-  name: favorita-gold
+  name: favorita-ml
 
 sync:
   include:
