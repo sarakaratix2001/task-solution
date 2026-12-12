@@ -1,6 +1,6 @@
 # Silver job: one task per bronze table, in parallel.
 # <catalog>.<bronze_schema>.<table> -> typed, duplicates removed -> <catalog>.<silver_schema>.<table>
-# Table names are the same variables as bronze (databricks.yml). Runs on serverless compute.
+# Bronze and silver table names are variables in databricks.yml. Runs on serverless compute.
 resources:
   jobs:
     favorita_silver:
@@ -22,7 +22,6 @@ resources:
         - {name: catalog,       default: "${var.catalog}"}
         - {name: schema,        default: "${var.silver_schema}"}
         - {name: source_schema, default: "${var.bronze_schema}"}
-        - {name: log_catalog,   default: "${var.log_catalog}"}
         - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
         - {name: secret_scope,  default: "${var.secret_scope}"}
         - {name: job_id,        default: "{{job.id}}"}
@@ -36,7 +35,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.train_table}"
-              source_table: "${var.train_table}"
+              source_table: "${var.bronze_train_table}"
 
         - task_key: silver_test
           notebook_task:
@@ -45,7 +44,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.test_table}"
-              source_table: "${var.test_table}"
+              source_table: "${var.bronze_test_table}"
 
         - task_key: silver_stores
           notebook_task:
@@ -54,7 +53,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.stores_table}"
-              source_table: "${var.stores_table}"
+              source_table: "${var.bronze_stores_table}"
 
         - task_key: silver_oil
           notebook_task:
@@ -63,7 +62,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.oil_table}"
-              source_table: "${var.oil_table}"
+              source_table: "${var.bronze_oil_table}"
 
         - task_key: silver_holidays
           notebook_task:
@@ -72,7 +71,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.holidays_table}"
-              source_table: "${var.holidays_table}"
+              source_table: "${var.bronze_holidays_table}"
 
         - task_key: silver_transactions
           notebook_task:
@@ -81,7 +80,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.transactions_table}"
-              source_table: "${var.transactions_table}"
+              source_table: "${var.bronze_transactions_table}"
 
         - task_key: job_logs
           run_if: ALL_DONE          # runs even when a silver task failed

@@ -200,10 +200,6 @@ def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:
 JOB_LOG_TABLE = "job_log"
 
 
-def job_log_name(schema: str) -> str:
-    return full_name(get_param("log_catalog", "hive_metastore"), schema, JOB_LOG_TABLE)
-
-
 def get_job_ids() -> dict[str, str]:
     return {name: get_param(name, "manual")
             for name in ("job_id", "job_run_id", "task_key", "task_run_id")}
@@ -239,8 +235,8 @@ def get_table_tasks(job_run_id: str) -> list[tuple[str, str, dict]]:
 
 def write_job_log(catalog: str, schema: str, job_id: str, job_run_id: str,
                   sources: dict[str, dict] | None = None) -> DataFrame:
-    """Append one row per table to hive_metastore.<schema>.job_log and return this run's rows.
-    The tables themselves are read from Unity Catalog (<catalog>.<schema>.<table>).
+    """Append one row per table to <catalog>.<schema>.job_log and return this run's rows.
+    The log is stored next to the tables it describes; the schema is created by Terraform.
     In a job run the tables come from the tasks' parameters; for a manual run pass
     sources={table: {"files": "train*.csv"}} (bronze) or {table: {"source_table": "train"}} (silver)."""
     spark = get_spark()
@@ -264,7 +260,6 @@ def write_job_log(catalog: str, schema: str, job_id: str, job_run_id: str,
                                        "rows long, columns int, column_names string, "
                                        "_source_file string, _ingested_at timestamp")
            .withColumn("logged_at", F.current_timestamp()))
-    target = job_log_name(schema)
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {target.rsplit('.', 1)[0]}")
+    target = full_name(catalog, schema, JOB_LOG_TABLE)
     log.write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(target)
     return log
