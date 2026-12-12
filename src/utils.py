@@ -205,6 +205,19 @@ def fill_oil(oil: DataFrame) -> DataFrame:
             .withColumn("dcoilwtico", F.last("dcoilwtico", ignorenulls=True).over(past)))
 
 
+# What kind of value each gold column holds. Feature engineering picks its columns from here.
+FEATURE_TYPES = {
+    "identifier": ["id", "date", "split"],                    # not model inputs; date is the source of calendar features
+    "target": ["sales"],
+    "continuous": ["oil_lag_16"],                             # measured, any value
+    "discrete": ["onpromotion", "transactions_lag_16"],       # counted, whole numbers
+    "ordinal": ["day_of_week"],                               # has an order; it also repeats every 7 days
+    "nominal": ["store_nbr", "family", "city", "state", "store_type", "cluster"],     # categories without an order
+    "binary": ["is_weekend", "is_payday", "is_national_holiday", "is_regional_holiday", "is_local_holiday",
+               "is_event", "is_earthquake", "is_work_day"],
+}
+
+
 def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:
     """Write df to the Delta table target (overwrite); used for silver and gold.
     Skipped when none of the source tables changed since target was written.

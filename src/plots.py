@@ -12,6 +12,8 @@ from matplotlib.dates import DateFormatter, YearLocator
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
 INK, INK_LIGHT, GRID = "#191919", "#666666", "#e6e6e6"
+# Correlations: orange = negative, grey = none, blue = positive
+DIVERGING = LinearSegmentedColormap.from_list("diverging", ["#a8430f", ORANGE, "#f0f0f0", BLUE, "#0e3d7e"])
 BLUES = LinearSegmentedColormap.from_list("blues", ["#eef5fe", "#9dc8f7", "#338ced", "#1757ac", "#0e3d7e"])
 
 
@@ -115,11 +117,13 @@ def distribution(groups: dict[str, np.ndarray], title: str, ylabel: str, kind: s
 
 
 def heatmap(data: pd.DataFrame, title: str, label: str, size: tuple[float, float] = (11, 3.8),
-            fmt: str | None = None) -> None:
-    """Colour per cell, darker = higher, white = no value. fmt also writes the value in each cell."""
+            fmt: str | None = None, correlation: bool = False) -> None:
+    """Colour per cell, darker = higher, white = no value. fmt also writes the value in each cell.
+    correlation: fixed scale from -1 (orange) over 0 (grey) to 1 (blue)."""
     fig, ax = canvas(title, size)
     ax.grid(visible=False)
-    image = ax.imshow(data.to_numpy(dtype=float), cmap=BLUES, aspect="auto")
+    scale = {"cmap": DIVERGING, "vmin": -1, "vmax": 1} if correlation else {"cmap": BLUES}
+    image = ax.imshow(data.to_numpy(dtype=float), aspect="auto", **scale)
     ax.set_xticks(range(len(data.columns)), [str(c) for c in data.columns], rotation=90 if len(data.columns) > 12 else 0,
                   fontsize=8)
     ax.set_yticks(range(len(data.index)), [str(i) for i in data.index], fontsize=8)
@@ -127,7 +131,7 @@ def heatmap(data: pd.DataFrame, title: str, label: str, size: tuple[float, float
         middle = (data.min().min() + data.max().max()) / 2
         for (y, x), value in np.ndenumerate(data.to_numpy(dtype=float)):
             ax.text(x, y, fmt.format(value), ha="center", va="center", fontsize=8,
-                    color="white" if value > middle else INK)
+                    color="white" if (abs(value) > 0.6 if correlation else value > middle) else INK)
     bar = fig.colorbar(image, ax=ax, pad=0.01)
     bar.outline.set_visible(False)
     bar.ax.tick_params(colors=INK_LIGHT, length=0)
