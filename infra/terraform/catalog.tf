@@ -35,6 +35,20 @@ resource "databricks_schema" "bronze" {
   comment      = "Raw CSVs as Delta tables"
 }
 
+resource "databricks_schema" "silver" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "silver"
+  comment      = "Cleaned, typed tables built from bronze"
+}
+
+resource "databricks_schema" "gold" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "gold"
+  comment      = "Business-level tables and features built from silver"
+}
+
 # Landing zone for the CSV files
 resource "databricks_volume" "raw" {
   for_each     = local.envs

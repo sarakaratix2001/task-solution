@@ -18,12 +18,41 @@ include:
 variables:
   catalog:
     description: Catalog created by Terraform for this environment
-  schema:
+  bronze_schema:
     description: Schema the tables are written to
     default: bronze
+  silver_schema:
+    description: Schema holding the silver tables (created by Terraform)
+    default: silver
+  gold_schema:
+    description: Schema holding the gold tables (created by Terraform)
+    default: gold
+  
   raw_schema:
     description: Schema holding the raw volume with the source CSVs
     default: favorita
+  log_catalog:
+    description: Catalog for job_log (legacy Hive metastore, outside Unity Catalog)
+    default: hive_metastore
+
+  # Bronze table names (all in ${var.bronze_schema})
+  train_table:
+    default: train
+  test_table:
+    default: test
+  stores_table:
+    default: stores
+  oil_table:
+    default: oil
+  holidays_table:
+    default: holidays_events
+  transactions_table:
+    default: transactions
+
+  # Gold table name (in ${var.gold_schema})
+  sales_features_table:
+    default: sales_features
+
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform
   schedule_pause_status:

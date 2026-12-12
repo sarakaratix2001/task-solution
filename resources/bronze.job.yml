@@ -1,4 +1,5 @@
-# Bronze job: one task per CSV file, in parallel. Catalog, schema and volumes come from Terraform.
+# Bronze job: one task per CSV file, in parallel -> <catalog>.<schema>.<table>.
+# Table names are variables in databricks.yml; each task passes its table + file pattern.
 # No cluster definitions: tasks run on serverless compute.
 resources:
   jobs:
@@ -19,8 +20,9 @@ resources:
       parameters:
         - {name: env,          default: "${bundle.target}"}
         - {name: catalog,      default: "${var.catalog}"}
-        - {name: schema,       default: "${var.schema}"}
+        - {name: schema,       default: "${var.bronze_schema}"}
         - {name: raw_schema,   default: "${var.raw_schema}"}
+        - {name: log_catalog,  default: "${var.log_catalog}"}
         - {name: secret_scope, default: "${var.secret_scope}"}
         - {name: job_id,       default: "{{job.id}}"}
         - {name: job_run_id,   default: "{{job.run_id}}"}
@@ -29,32 +31,56 @@ resources:
         - task_key: bronze_train
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_train.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.train_table}"
+              files: "train*.csv"
 
         - task_key: bronze_test
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_test.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.test_table}"
+              files: "test*.csv"
 
         - task_key: bronze_stores
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_stores.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.stores_table}"
+              files: "stores*.csv"
 
         - task_key: bronze_oil
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_oil.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.oil_table}"
+              files: "oil*.csv"
 
         - task_key: bronze_holidays
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_holidays.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.holidays_table}"
+              files: "holidays_events*.csv"
 
         - task_key: bronze_transactions
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_transactions.ipynb
-            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.transactions_table}"
+              files: "transactions*.csv"
 
         - task_key: job_logs
           run_if: ALL_DONE          # runs even when a bronze task failed
@@ -66,5 +92,5 @@ resources:
             - {task_key: bronze_holidays}
             - {task_key: bronze_transactions}
           notebook_task:
-            notebook_path: ../notebooks/bronze/job_logs.ipynb
+            notebook_path: ../notebooks/job_logs.ipynb
             base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
