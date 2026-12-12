@@ -3,10 +3,15 @@
 #
 #   sales_features   --+-- train_base_model --+-- train_hybrid_residual --+
 #   train_test_split --+                      +-- train_hybrid_feature  --+
+#                      +-- train_baseline --------------------------------+
 #                      +-- train_xgboost ---------------------------------+-- evaluate_models
 resources:
   # one MLflow experiment per model family
   experiments:
+    baseline_experiment:
+      name: /Users/${workspace.current_user.userName}/favorita-baseline
+      permissions:
+        - {level: CAN_READ, group_name: users}
     base_model_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-base-model
       permissions:
@@ -27,7 +32,7 @@ resources:
   jobs:
     favorita_ml:
       name: favorita-ml-${bundle.target}
-      description: Features, train-test split, training of base model, XGBoost and hybrids, evaluation
+      description: Features, train-test split, training of baseline, base model, XGBoost and hybrids, evaluation
       tags:
         project: favorita
         layer: ml
@@ -68,6 +73,18 @@ resources:
               task_run_id: "{{task.run_id}}"
               table: "${var.sales_split_table}"
               source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: train_baseline
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+          notebook_task:
+            notebook_path: ../notebooks/ml/train_baseline.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.forecast_baseline_table}"
+              experiment_id: "${resources.experiments.baseline_experiment.id}"
 
         - task_key: train_base_model
           depends_on:
@@ -122,6 +139,7 @@ resources:
 
         - task_key: evaluate_models
           depends_on:
+            - {task_key: train_baseline}
             - {task_key: train_xgboost}
             - {task_key: train_hybrid_residual}
             - {task_key: train_hybrid_feature}
@@ -138,6 +156,7 @@ resources:
           depends_on:
             - {task_key: sales_features}
             - {task_key: train_test_split}
+            - {task_key: train_baseline}
             - {task_key: train_base_model}
             - {task_key: train_xgboost}
             - {task_key: train_hybrid_residual}

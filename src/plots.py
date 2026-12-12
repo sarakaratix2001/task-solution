@@ -161,8 +161,11 @@ def tuning_plots(trials: pd.DataFrame, param_names: list[str], name: str, top: i
     """Best settings of a search: mean and standard deviation of both scores, and RMSLE per fold."""
     best = trials.sort_values("rmsle_mean").head(top)
     labels = []
-    for _, row in best.iterrows():
-        labels.append(", ".join(f"{param}={row[param]:.3g}" for param in param_names))
+    for number, row in best.iterrows():
+        if len(param_names) > 4:
+            labels.append(f"trial {number}")          # too many settings for a label, see trials.csv
+        else:
+            labels.append(", ".join(f"{param}={row[param]:.3g}" for param in param_names))
 
     fig, axes = canvas(f"{name}: mean and standard deviation over the folds", (11, 0.36 * len(best) + 1.4), 1, 2, sharey=True)
     for ax, score, label in [(axes[0], "rmsle", "RMSLE"), (axes[1], "nll", "negative log-likelihood")]:

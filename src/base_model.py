@@ -125,7 +125,7 @@ class TrendFourierModel(RegressorMixin, BaseEstimator):
             intercept = y_mean - x_mean @ coef
             self.models_[series] = (intercept, coef)
             squared_error += np.sum(w * (target[rows] - intercept - inputs[rows] @ coef) ** 2)
-        self.sigma_ = float(np.sqrt(squared_error / weights.sum()))          # error on the training rows
+        self.sigma_ = float(np.sqrt(squared_error / weights.sum()))          # RMSLE on the training rows, recent days count more
         return self
 
     def predict(self, X):

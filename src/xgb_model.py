@@ -2,6 +2,7 @@
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.pipeline import Pipeline
 from xgboost import XGBRegressor
 
 from features import FEATURES, SKEWED, build_pipeline
@@ -15,12 +16,18 @@ class XGBSales(RegressorMixin, BaseEstimator):
     hybrid="feature":  the base forecast is one more input column
     Both hybrids need the column base_forecast."""
 
-    def __init__(self, hybrid="", n_estimators=300, max_depth=8, learning_rate=0.05, min_child_weight=10):
+    def __init__(self, hybrid="", n_estimators=300, max_depth=8, learning_rate=0.05, min_child_weight=10,
+                 subsample=0.8, colsample_bytree=0.8, reg_lambda=1.0, reg_alpha=0.0, gamma=0.0):
         self.hybrid = hybrid
         self.n_estimators = n_estimators
         self.max_depth = max_depth
         self.learning_rate = learning_rate
-        self.min_child_weight = min_child_weight
+        self.min_child_weight = min_child_weight    # minimum number of rows in a leaf
+        self.subsample = subsample                  # share of the rows per tree
+        self.colsample_bytree = colsample_bytree    # share of the features per tree
+        self.reg_lambda = reg_lambda                # L2 penalty
+        self.reg_alpha = reg_alpha                  # L1 penalty
+        self.gamma = gamma                          # minimum gain for a split
 
     def fit(self, X, y):
         target = np.log1p(np.asarray(y, dtype=float))
@@ -35,13 +42,14 @@ class XGBSales(RegressorMixin, BaseEstimator):
 
         xgb = XGBRegressor(n_estimators=self.n_estimators, max_depth=self.max_depth,
                            learning_rate=self.learning_rate, min_child_weight=self.min_child_weight,
-                           subsample=0.8, colsample_bytree=0.8, tree_method="hist", random_state=1)
-        self.pipeline_ = build_pipeline(skewed_columns)
-        self.pipeline_.steps.append(("xgboost", xgb))
-        self.pipeline_.fit(X[self.columns_], target)
-
-        error = target - self.pipeline_.predict(X[self.columns_])
-        self.sigma_ = float(np.std(error))                                   # error on the training rows
+                           subsample=self.subsample, colsample_bytree=self.colsample_bytree,
+                           reg_lambda=self.reg_lambda, reg_alpha=self.reg_alpha, gamma=self.gamma,
+                           tree_method="hist", random_state=1)
+        preprocessing = build_pipeline(skewed_columns)
+        rows = preprocessing.fit_transform(X[self.columns_])
+        xgb.fit(rows, target)
+        self.sigma_ = float(np.sqrt(np.mean((target - xgb.predict(rows)) ** 2)))     # RMSLE on the training rows
+        self.pipeline_ = Pipeline(preprocessing.steps + [("xgboost", xgb)])
         return self
 
     def predict(self, X):
