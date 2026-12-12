@@ -33,7 +33,7 @@ resources:
             base_parameters:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
-              table: "${var.sales_features_table}"
+              table: "${var.ml_sales_forecast_table}"
               # order matters: the notebook reads them as sales, stores, oil, holidays, transactions
               source_table: "${var.train_table},${var.stores_table},${var.oil_table},${var.holidays_table},${var.transactions_table}"
 

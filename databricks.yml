@@ -61,8 +61,8 @@ variables:
     default: transactions
 
   # Gold table name (in ${var.gold_schema})
-  sales_features_table:
-    default: sales_features
+  ml_sales_forecast_table:
+    default: gold_ml_sales_forecast
 
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform
