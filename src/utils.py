@@ -3,7 +3,6 @@ Unity Catalog setup and CSV -> Delta bronze loading."""
 from __future__ import annotations
 
 import os
-from os import path
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession
@@ -19,7 +18,7 @@ def get_spark() -> SparkSession:
     From VS Code: Databricks Connect, so the code runs against the workspace and its Unity Catalog."""
     if is_databricks():
         return SparkSession.builder.getOrCreate()
-    from databricks.connect import DatabricksSession  
+    from databricks.connect import DatabricksSession
     return DatabricksSession.builder.serverless(True).getOrCreate()
 
 
