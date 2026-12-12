@@ -1,0 +1,96 @@
+# Silver job: one task per bronze table, in parallel.
+# <catalog>.<bronze_schema>.<table> -> cleaned, typed -> <catalog>.<silver_schema>.<table>
+# Table names are the same variables as bronze (databricks.yml). Runs on serverless compute.
+resources:
+  jobs:
+    favorita_silver:
+      name: favorita-silver-${bundle.target}
+      description: Bronze Delta tables -> cleaned, typed silver Delta tables (rewritten only when bronze changed)
+      tags:
+        project: favorita
+        layer: silver
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      schedule:                     # one hour after the bronze job
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Europe/Berlin
+        pause_status: ${var.schedule_pause_status}
+
+      # Job parameters reach every notebook as widgets (read with utils.get_param)
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.silver_schema}"}
+        - {name: source_schema, default: "${var.bronze_schema}"}
+        - {name: log_catalog,   default: "${var.log_catalog}"}
+        - {name: secret_scope,  default: "${var.secret_scope}"}
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      tasks:
+        - task_key: silver_train
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_train.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.train_table}"
+              source_table: "${var.train_table}"
+
+        - task_key: silver_test
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_test.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.test_table}"
+              source_table: "${var.test_table}"
+
+        - task_key: silver_stores
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_stores.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.stores_table}"
+              source_table: "${var.stores_table}"
+
+        - task_key: silver_oil
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_oil.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.oil_table}"
+              source_table: "${var.oil_table}"
+
+        - task_key: silver_holidays
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_holidays.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.holidays_table}"
+              source_table: "${var.holidays_table}"
+
+        - task_key: silver_transactions
+          notebook_task:
+            notebook_path: ../notebooks/silver/silver_transactions.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.transactions_table}"
+              source_table: "${var.transactions_table}"
+
+        - task_key: job_logs
+          run_if: ALL_DONE          # runs even when a silver task failed
+          depends_on:
+            - {task_key: silver_train}
+            - {task_key: silver_test}
+            - {task_key: silver_stores}
+            - {task_key: silver_oil}
+            - {task_key: silver_holidays}
+            - {task_key: silver_transactions}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

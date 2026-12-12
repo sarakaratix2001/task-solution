@@ -145,8 +145,64 @@ def load_bronze(
     return spark.table(target)
 
 
+# ------------------------------------------------------------------ bronze -> silver
+def last_write(table: str):
+    """Timestamp of the last write to a Delta table, None if the table does not exist."""
+    spark = get_spark()
+    if not spark.catalog.tableExists(table):
+        return None
+    return DeltaTable.forName(spark, table).history(1).first()["timestamp"]
+
+
+def clean_strings(df: DataFrame) -> DataFrame:
+    """Trim every string column; empty strings become NULL."""
+    for name, dtype in df.dtypes:
+        if dtype == "string":
+            df = df.withColumn(name, F.expr(f"nullif(trim(`{name}`), '')"))
+    return df
+
+
+def transform(df: DataFrame, types: dict[str, str], keys: list[str] | None = None,
+              required: list[str] | None = None, upper: tuple | list = (), title: tuple | list = ()) -> DataFrame:
+    """General silver cleaning, called by every silver notebook with its own rules.
+    Missing values are NOT filled here: that happens after the train/test split, to avoid leakage.
+      1. trim strings, empty strings -> NULL
+      2. types: {column: type}, the columns to keep, in that order, cast to the type
+      3. upper: columns to UPPER CASE, title: columns to Title Case
+      4. drop rows with a NULL in required (default: keys)
+      5. keep one row per keys (no keys: only exact duplicates are removed)"""
+    df = clean_strings(df).select(*[F.col(c).cast(t).alias(c) for c, t in types.items()])
+    for c in upper:
+        df = df.withColumn(c, F.upper(c))
+    for c in title:
+        df = df.withColumn(c, F.initcap(c))
+    required = required or keys
+    if required:
+        df = df.dropna(subset=required)
+    return df.dropDuplicates(keys) if keys else df.dropDuplicates()
+
+
+def load_silver(df: DataFrame, source: str, target: str) -> DataFrame:
+    """Write the transformed df to the silver Delta table target (overwrite).
+    Skipped when the bronze table source has not been written since target was."""
+    spark = get_spark()
+    source_time, target_time = last_write(source), last_write(target)
+    if source_time is None:
+        raise ValueError(f"source table {source} does not exist - run the bronze job first")
+    if target_time is not None and target_time >= source_time:
+        print(f"{source} unchanged since {target} was written - nothing to do")
+        return spark.table(target)
+
+    df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(target)
+    return spark.table(target)
+
+
 # ------------------------------------------------------------------ job log
 JOB_LOG_TABLE = "job_log"
+
+
+def job_log_name(schema: str) -> str:
+    return full_name(get_param("log_catalog", "hive_metastore"), schema, JOB_LOG_TABLE)
 
 
 def get_job_ids() -> dict[str, str]:
@@ -154,39 +210,60 @@ def get_job_ids() -> dict[str, str]:
             for name in ("job_id", "job_run_id", "task_key", "task_run_id")}
 
 
-def get_task_run_ids(job_run_id: str) -> dict[str, str]:
-    if not job_run_id.isdigit():
-        return {}
-    from databricks.sdk import WorkspaceClient  # preinstalled on Databricks
-    run = WorkspaceClient().jobs.get_run(int(job_run_id))
-    return {t.task_key: str(t.run_id) for t in (run.tasks or [])}
-
-
-def write_job_log(catalog: str, schema: str, sources: dict[str, str],
-                  job_id: str, job_run_id: str) -> DataFrame:
-   
+def _source_of(catalog: str, params: dict) -> str:
+    """What a task loaded from: the raw files (bronze: 'files') or a table (silver: 'source_table')."""
     import glob
 
+    if "files" in params:
+        return ", ".join(sorted(glob.glob(f"{raw_path(catalog)}/{params['files']}")))
+    if "source_table" in params:
+        return full_name(catalog, get_param("source_schema", "bronze"), params["source_table"])
+    return ""
+
+
+def get_table_tasks(job_run_id: str) -> list[tuple[str, str, dict]]:
+    """(task_key, task_run_id, base_parameters) for every task of the job run that loads a table,
+    i.e. has 'table' in its base_parameters (set in resources/*.job.yml)."""
+    if not job_run_id.isdigit():
+        return []
+    from databricks.sdk import WorkspaceClient  # preinstalled on Databricks
+    run = WorkspaceClient().jobs.get_run(int(job_run_id))
+    tasks = []
+    for t in run.tasks or []:
+        params = (t.notebook_task.base_parameters or {}) if t.notebook_task else {}
+        if "table" in params:
+            tasks.append((t.task_key, str(t.run_id), params))
+    return tasks
+
+
+def write_job_log(catalog: str, schema: str, job_id: str, job_run_id: str,
+                  sources: dict[str, dict] | None = None) -> DataFrame:
+    """Append one row per table to hive_metastore.<schema>.job_log and return this run's rows.
+    The tables themselves are read from Unity Catalog (<catalog>.<schema>.<table>).
+    In a job run the tables come from the tasks' parameters; for a manual run pass
+    sources={table: {"files": "train*.csv"}} (bronze) or {table: {"source_table": "train"}} (silver)."""
     spark = get_spark()
-    task_ids = get_task_run_ids(job_run_id)
+    tasks = get_table_tasks(job_run_id) or [
+        ("manual", "manual", {"table": table, **src}) for table, src in (sources or {}).items()]
     rows = []
-    for table, file_glob in sources.items():
+    for task_key, task_run_id, params in tasks:
+        table = params["table"]
         target = full_name(catalog, schema, table)
-        files = sorted(glob.glob(f"{raw_path(catalog)}/{file_glob}"))
-        ids = (job_id, job_run_id, table, task_ids.get(table))
+        ids = (job_id, job_run_id, task_key, task_run_id, table)
+        source = _source_of(catalog, params)
         if spark.catalog.tableExists(target):
             df = spark.table(target)
-            last_write = DeltaTable.forName(spark, target).history(1).first()["timestamp"]
-            rows.append((*ids, table, df.count(), len(df.columns),
-                         ", ".join(df.columns), ", ".join(files), last_write))
+            rows.append((*ids, df.count(), len(df.columns), ", ".join(df.columns),
+                         source, last_write(target)))
         else:
-            rows.append((*ids, table, None, None, None, ", ".join(files), None))
+            rows.append((*ids, None, None, None, source, None))
 
     log = (spark.createDataFrame(rows, "job_id string, _job_run_id string, task_key string, "
                                        "task_run_id string, table_name string, "
                                        "rows long, columns int, column_names string, "
                                        "_source_file string, _ingested_at timestamp")
            .withColumn("logged_at", F.current_timestamp()))
-    log.write.format("delta").mode("append").option("mergeSchema", "true") \
-       .saveAsTable(full_name(catalog, schema, JOB_LOG_TABLE))
+    target = job_log_name(schema)
+    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {target.rsplit('.', 1)[0]}")
+    log.write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(target)
     return log
