@@ -48,6 +48,11 @@ variables:
     default: holidays_events
   transactions_table:
     default: transactions
+
+  # Gold table name (in ${var.gold_schema})
+  sales_features_table:
+    default: sales_features
+
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform
   schedule_pause_status:

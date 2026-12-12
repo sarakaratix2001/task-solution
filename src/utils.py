@@ -54,9 +54,9 @@ def get_secret(key: str, scope: str | None = None) -> str:
     return value
 
 
-def get_target() -> tuple[str, str]:
+def get_target(default_schema: str = "bronze") -> tuple[str, str]:
     """(catalog, schema) the tables are written to, from the job parameters."""
-    return get_param("catalog", "favorita_dev"), get_param("schema", "bronze")
+    return get_param("catalog", "favorita_dev"), get_param("schema", default_schema)
 
 
 def full_name(catalog: str, schema: str, table: str) -> str:
@@ -145,13 +145,16 @@ def load_bronze(
     return spark.table(target)
 
 
-# ------------------------------------------------------------------ bronze -> silver
+# ------------------------------------------------------------------ bronze -> silver -> gold
 def last_write(table: str):
-    """Timestamp of the last write to a Delta table, None if the table does not exist."""
+    """Timestamp of the last data change of a Delta table, None if the table does not exist.
+    Maintenance (OPTIMIZE, VACUUM) also shows up in the history but is not new data."""
     spark = get_spark()
     if not spark.catalog.tableExists(table):
         return None
-    return DeltaTable.forName(spark, table).history(1).first()["timestamp"]
+    history = DeltaTable.forName(spark, table).history()
+    return (history.filter("operation <> 'OPTIMIZE' AND operation NOT LIKE 'VACUUM%'")
+            .agg(F.max("timestamp")).first()[0])
 
 
 def clean_strings(df: DataFrame) -> DataFrame:
@@ -162,35 +165,32 @@ def clean_strings(df: DataFrame) -> DataFrame:
     return df
 
 
-def transform(df: DataFrame, types: dict[str, str], keys: list[str] | None = None,
-              required: list[str] | None = None, upper: tuple | list = (), title: tuple | list = ()) -> DataFrame:
-    """General silver cleaning, called by every silver notebook with its own rules.
-    Missing values are NOT filled here: that happens after the train/test split, to avoid leakage.
-      1. trim strings, empty strings -> NULL
-      2. types: {column: type}, the columns to keep, in that order, cast to the type
-      3. upper: columns to UPPER CASE, title: columns to Title Case
-      4. drop rows with a NULL in required (default: keys)
-      5. keep one row per keys (no keys: only exact duplicates are removed)"""
+def transform(df: DataFrame, types: dict[str, str], keys: list[str] | None = None) -> DataFrame:
+    """Silver step, called by every silver notebook: set the column types and remove duplicates.
+    Nothing is filled and no incomplete row is dropped; missing values are handled after the train/test split.
+      types: {column: type}, the columns to keep, in that order
+      keys:  one row is kept per keys; rows with a NULL key are all kept, unless they are exact duplicates.
+             Without keys only exact duplicates are removed."""
     df = clean_strings(df).select(*[F.col(c).cast(t).alias(c) for c, t in types.items()])
-    for c in upper:
-        df = df.withColumn(c, F.upper(c))
-    for c in title:
-        df = df.withColumn(c, F.initcap(c))
-    required = required or keys
-    if required:
-        df = df.dropna(subset=required)
-    return df.dropDuplicates(keys) if keys else df.dropDuplicates()
+    if not keys:
+        return df.dropDuplicates()
+    has_null_key = F.greatest(*[F.col(k).isNull() for k in keys]) if len(keys) > 1 else F.col(keys[0]).isNull()
+    return df.filter(~has_null_key).dropDuplicates(keys).unionByName(df.filter(has_null_key).dropDuplicates())
 
 
-def load_silver(df: DataFrame, source: str, target: str) -> DataFrame:
-    """Write the transformed df to the silver Delta table target (overwrite).
-    Skipped when the bronze table source has not been written since target was."""
+def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:
+    """Write df to the Delta table target (overwrite); used for silver and gold.
+    Skipped when none of the source tables changed since target was written.
+    Job parameter force=true always writes: use it after changing the notebook code."""
     spark = get_spark()
-    source_time, target_time = last_write(source), last_write(target)
-    if source_time is None:
-        raise ValueError(f"source table {source} does not exist - run the bronze job first")
-    if target_time is not None and target_time >= source_time:
-        print(f"{source} unchanged since {target} was written - nothing to do")
+    source_times = {source: last_write(source) for source in sources}
+    missing = [source for source, time in source_times.items() if time is None]
+    if missing:
+        raise ValueError(f"source tables {missing} do not exist - run the previous layer's job first")
+    target_time = last_write(target)
+    force = get_param("force", "false").lower() == "true"
+    if not force and target_time is not None and target_time >= max(source_times.values()):
+        print(f"sources unchanged since {target} was written - nothing to do")
         return spark.table(target)
 
     df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable(target)
@@ -211,13 +211,15 @@ def get_job_ids() -> dict[str, str]:
 
 
 def _source_of(catalog: str, params: dict) -> str:
-    """What a task loaded from: the raw files (bronze: 'files') or a table (silver: 'source_table')."""
+    """What a task loaded from: the raw files (bronze: 'files') or tables (silver, gold: 'source_table',
+    several names separated by commas)."""
     import glob
 
     if "files" in params:
         return ", ".join(sorted(glob.glob(f"{raw_path(catalog)}/{params['files']}")))
     if "source_table" in params:
-        return full_name(catalog, get_param("source_schema", "bronze"), params["source_table"])
+        source_schema = get_param("source_schema", "bronze")
+        return ", ".join(full_name(catalog, source_schema, t) for t in params["source_table"].split(","))
     return ""
 
 

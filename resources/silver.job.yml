@@ -1,11 +1,11 @@
 # Silver job: one task per bronze table, in parallel.
-# <catalog>.<bronze_schema>.<table> -> cleaned, typed -> <catalog>.<silver_schema>.<table>
+# <catalog>.<bronze_schema>.<table> -> typed, duplicates removed -> <catalog>.<silver_schema>.<table>
 # Table names are the same variables as bronze (databricks.yml). Runs on serverless compute.
 resources:
   jobs:
     favorita_silver:
       name: favorita-silver-${bundle.target}
-      description: Bronze Delta tables -> cleaned, typed silver Delta tables (rewritten only when bronze changed)
+      description: Bronze Delta tables -> typed silver Delta tables without duplicates (rewritten only when bronze changed)
       tags:
         project: favorita
         layer: silver
@@ -23,6 +23,7 @@ resources:
         - {name: schema,        default: "${var.silver_schema}"}
         - {name: source_schema, default: "${var.bronze_schema}"}
         - {name: log_catalog,   default: "${var.log_catalog}"}
+        - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
         - {name: secret_scope,  default: "${var.secret_scope}"}
         - {name: job_id,        default: "{{job.id}}"}
         - {name: job_run_id,    default: "{{job.run_id}}"}
