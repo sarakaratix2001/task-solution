@@ -21,7 +21,6 @@ resources:
         - {name: catalog,       default: "${var.catalog}"}
         - {name: schema,        default: "${var.gold_schema}"}
         - {name: source_schema, default: "${var.silver_schema}"}
-        - {name: log_catalog,   default: "${var.log_catalog}"}
         - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
         - {name: secret_scope,  default: "${var.secret_scope}"}
         - {name: job_id,        default: "{{job.id}}"}
