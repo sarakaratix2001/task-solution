@@ -20,7 +20,7 @@ BLUES = LinearSegmentedColormap.from_list("blues", ["#eef5fe", "#9dc8f7", "#338c
 def canvas(title: str, size: tuple[float, float] = (11, 3.6), rows: int = 1, cols: int = 1, **kwargs):
     """Figure and axes in the common style. Returns (fig, ax) or (fig, array of axes)."""
     fig, axes = plt.subplots(rows, cols, figsize=size, dpi=100, **kwargs)
-    fig.suptitle(title, x=0.01, ha="left", fontsize=12, color=INK)
+    fig.suptitle(title, x=0.01, y=1 - 0.1 / size[1], ha="left", va="top", fontsize=12, color=INK)
     for ax in np.atleast_1d(axes).flat:
         ax.tick_params(colors=INK_LIGHT, length=0)
         ax.spines[:].set_visible(False)
