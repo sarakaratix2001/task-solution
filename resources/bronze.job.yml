@@ -20,6 +20,7 @@ resources:
         - {name: env,          default: "${bundle.target}"}
         - {name: catalog,      default: "${var.catalog}"}
         - {name: schema,       default: "${var.schema}"}
+        - {name: raw_schema,   default: "${var.raw_schema}"}
         - {name: secret_scope, default: "${var.secret_scope}"}
         - {name: job_id,       default: "{{job.id}}"}
         - {name: job_run_id,   default: "{{job.run_id}}"}

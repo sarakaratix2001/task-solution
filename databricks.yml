@@ -19,6 +19,10 @@ variables:
   catalog:
     description: Catalog created by Terraform for this environment
   schema:
+    description: Schema the tables are written to
+    default: bronze
+  raw_schema:
+    description: Schema holding the raw volume with the source CSVs
     default: favorita
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform

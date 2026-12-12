@@ -27,6 +27,14 @@ resource "databricks_schema" "main" {
   name         = var.prefix
 }
 
+# Bronze layer: Delta tables loaded from the raw CSVs, plus job_log
+resource "databricks_schema" "bronze" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "bronze"
+  comment      = "Raw CSVs as Delta tables"
+}
+
 # Landing zone for the CSV files
 resource "databricks_volume" "raw" {
   for_each     = local.envs

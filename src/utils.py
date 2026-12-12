@@ -55,16 +55,18 @@ def get_secret(key: str, scope: str | None = None) -> str:
 
 
 def get_target() -> tuple[str, str]:
-    """(catalog, schema) for this run, from the job parameters."""
-    return get_param("catalog", "favorita_dev"), get_param("schema", "favorita")
+    """(catalog, schema) the tables are written to, from the job parameters."""
+    return get_param("catalog", "favorita_dev"), get_param("schema", "bronze")
 
 
 def full_name(catalog: str, schema: str, table: str) -> str:
     return f"{catalog}.{schema}.{table}"
 
 
-def raw_path(catalog: str, schema: str) -> str:
-    return f"/Volumes/{catalog}/{schema}/raw"
+def raw_path(catalog: str) -> str:
+    """Landing volume with the source CSVs. It stays in the 'favorita' schema (job parameter raw_schema),
+    separate from the schema the tables are written to."""
+    return f"/Volumes/{catalog}/{get_param('raw_schema', 'favorita')}/raw"
 
 
 # ------------------------------------------------------------------ Unity Catalog setup
@@ -97,7 +99,6 @@ def load_bronze(
     schema: str,
     table: str,
     file_glob: str,
-    keys: list[str]
 ):
 
     spark = get_spark()
@@ -105,11 +106,10 @@ def load_bronze(
 
     source = read_csv(
         spark,
-        f"{raw_path(catalog, schema)}/{file_glob}"
+        f"{raw_path(catalog)}/{file_glob}"
     )
 
-    if keys:
-        source = source.dropDuplicates(keys)
+   
 
     new_count = source.count()
 
@@ -130,7 +130,6 @@ def load_bronze(
     existing_count = existing.count()
 
     # No new data and same columns: return existing DataFrame.
-    # (Different columns, e.g. old audit columns still in the table -> overwrite below.)
     if new_count == existing_count and existing.columns == source.columns:
         return existing
 
@@ -173,7 +172,7 @@ def write_job_log(catalog: str, schema: str, sources: dict[str, str],
     rows = []
     for table, file_glob in sources.items():
         target = full_name(catalog, schema, table)
-        files = sorted(glob.glob(f"{raw_path(catalog, schema)}/{file_glob}"))
+        files = sorted(glob.glob(f"{raw_path(catalog)}/{file_glob}"))
         ids = (job_id, job_run_id, table, task_ids.get(table))
         if spark.catalog.tableExists(target):
             df = spark.table(target)
