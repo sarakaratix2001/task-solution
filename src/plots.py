@@ -180,3 +180,45 @@ def tuning_plots(trials: pd.DataFrame, param_names: list[str], name: str, top: i
     folds.index = labels
     folds.columns = [column.replace("rmsle_fold_", "fold ") for column in folds.columns]
     heatmap(folds, f"{name}: RMSLE per fold", "RMSLE", (11, 0.36 * len(best) + 1.2), fmt="{:.3f}")
+
+
+def shap_chart(shap_values: pd.DataFrame, inputs: pd.DataFrame, title: str, no_order: list[str], top: int = 15) -> None:
+    """Left: mean absolute SHAP value per feature. Right: one dot per row, the colour shows if the feature is low or high.
+    no_order: categories like store or family, where low and high mean nothing. Their dots are grey."""
+    importance = shap_values.abs().mean().sort_values(ascending=False).head(top)
+    fig, axes = canvas(title, (12, 0.36 * len(importance) + 1.5), 1, 2, sharey=True)
+    bars = axes[0].barh(range(len(importance)), importance, color=BLUE, height=0.6)
+    axes[0].bar_label(bars, fmt="%.3f", padding=3, fontsize=9, color=INK)
+    axes[0].set_xlabel("importance: mean absolute SHAP value", color=INK_LIGHT)
+    axes[0].margins(x=0.15)
+
+    random = np.random.default_rng(1)
+    rows = random.choice(len(shap_values), min(2000, len(shap_values)), replace=False)      # enough dots for the chart
+    for position, name in enumerate(importance.index):
+        rank = inputs[name].rank(pct=True).iloc[rows]
+        color = {"color": MUTED} if name in no_order else {"c": rank, "cmap": DIVERGING, "vmin": 0, "vmax": 1}
+        axes[1].scatter(shap_values[name].iloc[rows], position + random.uniform(-0.25, 0.25, len(rows)), s=4, linewidths=0, **color)
+    axes[1].axvline(0, color=INK_LIGHT, linewidth=1)
+    axes[1].set_xlabel("effect on the forecast (log scale)\norange = low value, blue = high value, grey = category", color=INK_LIGHT)
+    axes[0].set_yticks(range(len(importance)), importance.index, fontsize=9)
+    axes[0].invert_yaxis()
+    for ax in axes:
+        ax.grid(visible=False)
+    finish(fig)
+
+
+def coefficient_chart(coefficients: pd.DataFrame, title: str, xlabel: str) -> None:
+    """One row per column: the dot is the median over all series, the line the middle 50% of the series."""
+    middle = coefficients.median()
+    low, high = coefficients.quantile(0.25), coefficients.quantile(0.75)
+    fig, ax = canvas(title, (9, 0.36 * len(middle) + 1.3))
+    ax.grid(visible=False)
+    ax.axvline(0, color=INK_LIGHT, linewidth=1)
+    ax.hlines(range(len(middle)), low, high, color=MUTED, linewidth=4)
+    ax.scatter(middle, range(len(middle)), color=BLUE, s=40, zorder=3)
+    for position, value in enumerate(middle):
+        ax.annotate(f"{value:.3f}", (value, position), xytext=(0, 7), textcoords="offset points", ha="center", fontsize=8, color=INK)
+    ax.set_yticks(range(len(middle)), middle.index, fontsize=9)
+    ax.set_xlabel(xlabel, color=INK_LIGHT)
+    ax.invert_yaxis()
+    finish(fig)

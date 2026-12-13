@@ -4,8 +4,7 @@ from mlflow.models import infer_signature
 
 
 def register(model, example, model_name, alias, tags, code_files):
-    """Log the model in the active run and register it as a new version of model_name.
-    alias: name for this version, e.g. "xgboost". tags: scores the evaluation needs to compare the models."""
+   
     signature = infer_signature(example, model.predict(example))
     logged = mlflow.sklearn.log_model(model, "model", signature=signature, input_example=example,
                                       code_paths=code_files, serialization_format="cloudpickle",
@@ -20,5 +19,4 @@ def register(model, example, model_name, alias, tags, code_files):
 
 
 def delta_version(spark, table):
-    """Version of a Delta table, so that we know which data a model was trained on."""
     return spark.sql(f"DESCRIBE HISTORY {table} LIMIT 1").first()["version"]
