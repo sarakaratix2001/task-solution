@@ -4,7 +4,8 @@
 #   sales_features   --+-- train_base_model --+-- train_hybrid_residual --+
 #   train_test_split --+                      +-- train_hybrid_feature  --+
 #                      +-- train_baseline --------------------------------+
-#                      +-- train_xgboost ---------------------------------+-- evaluate_models, feature_importance
+#                      +-- train_xgboost ---------------------------------+-- evaluate_models, feature_importance,
+#                                                                         training_curves
 resources:
   # one MLflow experiment per model family
   experiments:
@@ -162,6 +163,17 @@ resources:
               base_table: "${var.forecast_base_table}"
               experiment_id: "${resources.experiments.evaluation_experiment.id}"
 
+        - task_key: training_curves
+          depends_on:
+            - {task_key: train_xgboost}
+            - {task_key: train_hybrid_residual}
+            - {task_key: train_hybrid_feature}
+          notebook_task:
+            notebook_path: ../notebooks/ml/training_curves.ipynb
+            base_parameters:
+              base_table: "${var.forecast_base_table}"
+              experiment_id: "${resources.experiments.evaluation_experiment.id}"
+
         - task_key: job_logs
           run_if: ALL_DONE          # runs even when a task failed
           depends_on:
@@ -174,6 +186,7 @@ resources:
             - {task_key: train_hybrid_feature}
             - {task_key: evaluate_models}
             - {task_key: feature_importance}
+            - {task_key: training_curves}
           notebook_task:
             notebook_path: ../notebooks/job_logs.ipynb
             base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}
