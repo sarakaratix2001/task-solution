@@ -33,6 +33,11 @@ class SalesData:
         self.first_forecast_day = self.day(first_forecast_day)
 
         train_rows = (dates < pd.Timestamp(first_forecast_day)) & df["sales"].notna()
+
+        # A closed store says nothing about demand. Store 18 was closed for months in the training period and the LSTM
+        # learned its closing dates by heart. So these days are no target. On 1 January all stores are closed, that stays.
+        store_sales = df.groupby(["store_nbr", "date"])["sales"].transform("sum")
+        is_closed = train_rows & (store_sales == 0) & (dates.dt.dayofyear > 1)
         self.preprocessing = build_pipeline().fit(df.loc[train_rows, FEATURES])
         numbers, labels = split_columns(self.preprocessing.transform(df[FEATURES]))
         self.number_names = list(numbers.columns)
@@ -42,7 +47,7 @@ class SalesData:
         day = (dates - self.dates[0]).dt.days.to_numpy()
         shape = (len(self.series), len(self.dates))
         self.sales = self.to_tensor(shape, row, day, np.log1p(df["sales"].fillna(0)), "float32")
-        self.known = self.to_tensor(shape, row, day, df["sales"].notna(), "bool")
+        self.known = self.to_tensor(shape, row, day, df["sales"].notna() & ~is_closed, "bool")
         self.numbers = self.to_tensor((*shape, numbers.shape[1]), row, day, numbers, "float32")
         self.labels = self.to_tensor((*shape, labels.shape[1]), row, day, labels, "int32")
 
