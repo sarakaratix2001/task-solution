@@ -1,7 +1,7 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
 bundle:
-  name: favorita-ml
+  name: favorita-dl
 
 sync:
   include:
@@ -77,10 +77,12 @@ variables:
     default: gold_forecast_hybrid_residual
   forecast_hybrid_feature_table:
     default: gold_forecast_hybrid_feature
+  forecast_lstm_table:
+    default: gold_forecast_lstm
   model_scores_table:
     default: gold_model_scores
   sales_model:
-    description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature and champion
+    description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and champion
     default: favorita_sales_forecast
   train_start:
     description: First day of the training period; before that some families have recording gaps

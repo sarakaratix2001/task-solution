@@ -11,7 +11,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import DateFormatter, YearLocator
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
-GREEN, PURPLE = "#0f9d6b", "#9b3fb5"
+GREEN, PURPLE, RED = "#0f9d6b", "#9b3fb5", "#c8102e"
 INK, INK_LIGHT, GRID = "#191919", "#666666", "#e6e6e6"
 # Correlations: orange = negative, grey = none, blue = positive
 DIVERGING = LinearSegmentedColormap.from_list("diverging", ["#a8430f", ORANGE, "#f0f0f0", BLUE, "#0e3d7e"])

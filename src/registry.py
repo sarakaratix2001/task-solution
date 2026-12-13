@@ -3,12 +3,12 @@ import mlflow
 from mlflow.models import infer_signature
 
 
-def register(model, example, model_name, alias, tags, code_files):
+def register(model, example, model_name, alias, tags, code_files, packages=("xgboost",)):
    
     signature = infer_signature(example, model.predict(example))
     logged = mlflow.sklearn.log_model(model, "model", signature=signature, input_example=example,
                                       code_paths=code_files, serialization_format="cloudpickle",
-                                      pip_requirements=["mlflow", "scikit-learn", "pandas", "numpy", "xgboost"])
+                                      pip_requirements=["mlflow", "scikit-learn", "pandas", "numpy", *packages])
     version = mlflow.register_model(logged.model_uri, model_name).version
 
     client = mlflow.MlflowClient()

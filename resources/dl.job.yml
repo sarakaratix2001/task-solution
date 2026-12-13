@@ -1,0 +1,95 @@
+# Deep learning job: features and split (same notebooks as the ml job) -> LSTM -> evaluation.
+#
+#   sales_features   --+-- train_lstm --+-- evaluate_models
+#   train_test_split --+                +-- explain_lstm
+resources:
+  experiments:
+    lstm_experiment:
+      name: /Users/${workspace.current_user.userName}/favorita-lstm
+      permissions:
+        - {level: CAN_READ, group_name: users}
+
+  jobs:
+    favorita_dl:
+      name: favorita-dl-${bundle.target}
+      description: Training, evaluation and explanation of the LSTM
+      tags:
+        project: favorita
+        layer: dl
+      max_concurrent_runs: 1
+      timeout_seconds: 28800
+
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.gold_schema}"}
+        - {name: source_schema, default: "${var.gold_schema}"}
+        - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
+        - {name: train_start,   default: "${var.train_start}"}
+        - {name: train_end,     default: "${var.train_end}"}
+        - {name: feature_table, default: "${var.sales_features_table}"}
+        - {name: split_table,   default: "${var.sales_split_table}"}
+        - {name: model_name,    default: "${var.sales_model}"}
+        - {name: experiment_id, default: "${resources.experiments.lstm_experiment.id}"}
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      tasks:
+        - task_key: sales_features
+          notebook_task:
+            notebook_path: ../notebooks/dl/sales_features.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_features_table}"
+              source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: train_test_split
+          notebook_task:
+            notebook_path: ../notebooks/dl/train_test_split.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_split_table}"
+              source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: train_lstm
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+          max_retries: 0          # a retry would train for hours again
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/lstm.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.forecast_lstm_table}"
+
+        - task_key: evaluate_models
+          depends_on:
+            - {task_key: train_lstm}
+          notebook_task:
+            notebook_path: ../notebooks/dl/evaluate_models.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.model_scores_table}"
+
+        - task_key: explain_lstm
+          depends_on:
+            - {task_key: train_lstm}
+          notebook_task:
+            notebook_path: ../notebooks/dl/explain_lstm.ipynb
+
+        - task_key: job_logs
+          run_if: ALL_DONE
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+            - {task_key: train_lstm}
+            - {task_key: evaluate_models}
+            - {task_key: explain_lstm}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

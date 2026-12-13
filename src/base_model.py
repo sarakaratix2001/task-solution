@@ -14,6 +14,22 @@ def rmsle(actual, forecast):
     return float(np.sqrt(np.mean(error ** 2)))
 
 
+def wape(actual, forecast):
+    """Total absolute error as percent of total sales."""
+    return float(np.abs(forecast - actual).sum() / np.sum(actual) * 100)
+
+
+def mae(actual, forecast):
+    """Mean absolute error, in units per store, family and day."""
+    return float(np.abs(forecast - actual).mean())
+
+
+def mape(actual, forecast):
+    """Mean absolute error as percent of the real sales. Only days with sales, because it divides by them."""
+    sold = np.asarray(actual) > 0
+    return float((np.abs(forecast - actual)[sold] / actual[sold]).mean() * 100)
+
+
 def neg_log_likelihood(actual, forecast, sigma):
     """Mean negative log-likelihood of log1p(sales) for normal errors with standard deviation sigma.
     Lower is better. Unlike RMSLE it also punishes a model that is too sure of itself (sigma too small)."""

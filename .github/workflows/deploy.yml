@@ -46,7 +46,7 @@ jobs:
         run: databricks bundle deploy -t dev
       - name: Run the job
         if: inputs.run_job == true
-        run: databricks bundle run favorita_eda -t dev
+        run: databricks bundle run favorita_dl -t dev
       - name: Summary
         if: always()
         run: |
