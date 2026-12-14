@@ -1,7 +1,9 @@
-"""Charts shared by the EDA and ML notebooks. Every chart is shown and, inside an MLflow run, saved to it."""
+"""Charts shared by all notebooks. Every chart is shown, saved as PNG in the figures folder and added to the MLflow run."""
 from __future__ import annotations
 
 import re
+from functools import cache
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import mlflow
@@ -9,6 +11,8 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import DateFormatter, YearLocator
+
+from utils import get_param, spark
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
 GREEN, PURPLE = "#0f9d6b", "#9b3fb5"
@@ -30,11 +34,27 @@ def canvas(title: str, size: tuple[float, float] = (11, 3.6), rows: int = 1, col
     return fig, axes
 
 
+@cache
+def figures_folder() -> Path | None:
+    """Folder for the charts of this task, for example /Volumes/favorita_dev/gold/figures/ml/evaluate_models.
+    It is created if it does not exist. None if the job parameter figures_folder is missing."""
+    folder = get_param("figures_folder")
+    if not folder:
+        return None
+    catalog, schema, volume = folder.split("/")[2:5]
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{schema}.{volume}")
+    path = Path(folder) / get_param("task_key")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def finish(fig) -> None:
-    """Show the chart; inside an MLflow run also save it, named after its title."""
+    """Show the chart and save it, named after its title: in the figures folder and, inside an MLflow run, also there."""
     fig.tight_layout()
+    name = re.sub(r"[^a-z0-9]+", "_", fig.get_suptitle().lower()).strip("_")[:80]
+    if figures_folder():
+        fig.savefig(figures_folder() / f"{name}.png", dpi=200)
     if mlflow.active_run():
-        name = re.sub(r"[^a-z0-9]+", "_", fig.get_suptitle().lower()).strip("_")[:80]
         mlflow.log_figure(fig, f"figures/{name}.png")
     plt.show()
     plt.close(fig)

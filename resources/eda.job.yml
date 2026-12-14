@@ -24,8 +24,19 @@ resources:
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
         - {name: train_end,     default: "${var.train_end}"}
         - {name: experiment_id, default: "${resources.experiments.eda_experiment.id}"}
+        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.gold_schema}/${var.figures_volume}"}
+
+      # Packages of the notebook
+      environments:
+        - environment_key: packages
+          spec:
+            environment_version: "5"
+            dependencies:
+              - "-r ${workspace.file_path}/requirements.txt"
 
       tasks:
         - task_key: eda
+          environment_key: packages
           notebook_task:
             notebook_path: ../notebooks/eda/eda_sales.ipynb
+            base_parameters: {task_key: "{{task.name}}"}

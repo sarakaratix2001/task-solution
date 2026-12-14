@@ -33,7 +33,7 @@ def build_pipeline() -> Pipeline:
         ("scale", StandardScaler()),
     ])
     one_hot = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-    # OrdinalEncoder = label encoding for features (sklearn's LabelEncoder is only for the target)
+    # OrdinalEncoder = label encoding for categorical features
     labels = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
 
     preprocess = ColumnTransformer([
@@ -53,3 +53,22 @@ def prepare(preprocessing, df):
     float32 is what XGBoost uses inside, and it needs half the memory."""
     inputs = preprocessing.transform(df[FEATURES]).astype("float32")
     return inputs.rename(columns={"store_nbr": "store_code", "family": "family_code"})
+
+
+def feature_group(name):
+    """Group of a feature, to add up the importance of similar features."""
+    if name == "base_forecast":
+        return "base forecast"
+    if name.startswith("sales_") or name == "zero_share_28":
+        return "sales features"
+    if name.startswith("onpromotion"):
+        return "promotion"
+    if name.startswith("store_") or name in ["city", "state", "cluster", "transactions_lag_16"]:
+        return "store"
+    if name.endswith("_holiday") or name in ["is_event", "is_earthquake", "is_work_day"]:
+        return "holidays and events"
+    if name in ["family", "family_code"]:
+        return "family"
+    if name == "oil_lag_16":
+        return "oil"
+    return "calendar and trend"
