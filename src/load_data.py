@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 from base_model import time_series_folds
 from feature_table import get_features, get_split, table_or_create
 from features import FEATURES, build_pipeline, prepare
-from registry import delta_version, register
+from registry import delta_version, load_registered, register
 from settings import KEYS, gold_name
 from utils import load_table, spark
 
@@ -55,12 +55,22 @@ def create_prepared():
         print("registered version", version, "with alias current")
 
 
+def get_prepared():
+    """The prepared table. It is built if it does not exist or if the split or the features are newer."""
+    return table_or_create("prepared_table", [gold_name("split_table"), gold_name("feature_table")], create_prepared)
+
+
+def load_preprocessing():
+    """The fitted preprocessing from the Model Registry, the same for XGBoost, the hybrids and the LSTM. Only for transform."""
+    get_prepared()          # fits and registers it, if that was not done yet for this data
+    return load_registered("current", "preprocessing_name")
+
+
 def load_prepared(condition, base_join=""):
     """Sales, split and the features from the preprocessing notebook.
     condition: which rows, for example "split = 'test'"
     base_join: "inner" or "left" adds the column base_forecast (as log1p, like the target), inner keeps only days with a base forecast"""
-    sources = [gold_name("split_table"), gold_name("feature_table")]
-    df = table_or_create("prepared_table", sources, create_prepared).filter(condition)
+    df = get_prepared().filter(condition)
     if base_join:
         base = spark.table(gold_name("base_table")).select(*KEYS, F.log1p("forecast").alias("base_forecast"))
         df = df.join(base, KEYS, base_join)
