@@ -7,6 +7,7 @@ sync:
   include:
     - src/**
     - notebooks/**
+    - requirements.txt
   exclude:
     - data/**
     - infra/**
@@ -81,6 +82,9 @@ variables:
     default: gold_forecast_lstm
   model_scores_table:
     default: gold_model_scores
+  figures_volume:
+    description: Volume in the gold schema where the jobs save all charts as PNG
+    default: figures
   sales_model:
     description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and champion
     default: favorita_sales_forecast
@@ -106,6 +110,9 @@ targets:
     variables:
       catalog: favorita_dev
       secret_scope: favorita-dev
+    permissions:          # everyone in the workspace can look at the jobs, runs and notebooks
+      - level: CAN_VIEW
+        group_name: users
     
 
   prod:

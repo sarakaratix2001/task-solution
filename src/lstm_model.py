@@ -34,8 +34,7 @@ class SalesData:
 
         train_rows = (dates < pd.Timestamp(first_forecast_day)) & df["sales"].notna()
 
-        # A closed store says nothing about demand. Store 18 was closed for months in the training period and the LSTM
-        # learned its closing dates by heart. So these days are no target. On 1 January all stores are closed, that stays.
+        # A closed store says nothing about demand, so these days are no target. On 1 January all stores are closed, that stays.
         store_sales = df.groupby(["store_nbr", "date"])["sales"].transform("sum")
         is_closed = train_rows & (store_sales == 0) & (dates.dt.dayofyear > 1)
         self.preprocessing = build_pipeline().fit(df.loc[train_rows, FEATURES])
@@ -140,9 +139,13 @@ def evaluate(network, data, windows, batch_size=4096):
     return float(np.sqrt(squared_error / count)), absolute_error / total_sales * 100
 
 
-def train_epochs(network, data, windows, epochs, learning_rate=0.002, batch_size=1024):
+def train_epochs(network, data, step, epochs, learning_rate=0.002, batch_size=1024):
     """Train and give back (epoch, training RMSLE, training WAPE) after every epoch.
-    The training error is measured after the epoch like the validation error, on every fifth training window to save time."""
+    step: days between two training windows of the same series.
+    The training error is measured like the validation error and like in the other models: after the epoch, on all training days,
+    every day once (windows that do not overlap)."""
+    last_day = data.first_forecast_day - 1
+    windows, all_days = data.windows(last_day, step), data.windows(last_day, HORIZON)
     optimizer = torch.optim.Adam(network.parameters(), lr=learning_rate)
     schedule = torch.optim.lr_scheduler.ExponentialLR(optimizer, gamma=0.8)      # smaller steps every epoch
     for epoch in range(1, epochs + 1):
@@ -156,7 +159,7 @@ def train_epochs(network, data, windows, epochs, learning_rate=0.002, batch_size
             nn.utils.clip_grad_norm_(network.parameters(), 1.0)
             optimizer.step()
         schedule.step()
-        yield epoch, *evaluate(network, data, windows[::5])
+        yield epoch, *evaluate(network, data, all_days)
 
 
 def predict_window(network, data, first_day):

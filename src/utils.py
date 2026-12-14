@@ -3,7 +3,6 @@ Unity Catalog setup and CSV -> Delta bronze loading."""
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame, SparkSession, Window
@@ -14,20 +13,20 @@ def is_databricks() -> bool:
     return "DATABRICKS_RUNTIME_VERSION" in os.environ
 
 
-def get_spark() -> SparkSession:
-    """On Databricks: the cluster/serverless session.
-    From VS Code: Databricks Connect, so the code runs against the workspace and its Unity Catalog."""
-    if is_databricks():
-        return SparkSession.builder.getOrCreate()
+# On Databricks: the session of the notebook or job.
+# From VS Code: Databricks Connect, so the code runs against the workspace and its Unity Catalog.
+if is_databricks():
+    spark = SparkSession.builder.getOrCreate()
+else:
     from databricks.connect import DatabricksSession
-    return DatabricksSession.builder.serverless(True).getOrCreate()
+    spark = DatabricksSession.builder.serverless(True).getOrCreate()
 
 
 def _dbutils():
     if not is_databricks():
         return None
     from pyspark.dbutils import DBUtils  # type: ignore
-    return DBUtils(get_spark())
+    return DBUtils(spark)
 
 
 def get_param(name: str, default: str = "") -> str:
@@ -40,6 +39,14 @@ def get_param(name: str, default: str = "") -> str:
         except Exception:  # noqa: BLE001, S110 - widgets unavailable
             pass
     return os.environ.get(f"FAVORITA_{name.upper()}", default)
+
+
+def required_param(name: str) -> str:
+    """Job parameter without a default in the code: the value is set in databricks.yml and nowhere else."""
+    value = get_param(name)
+    if not value:
+        raise ValueError(f"parameter '{name}' is missing - run this notebook as a job task, the values come from databricks.yml")
+    return value
 
 
 def get_secret(key: str, scope: str | None = None) -> str:
@@ -72,7 +79,6 @@ def raw_path(catalog: str) -> str:
 # ------------------------------------------------------------------ Unity Catalog setup
 def ensure_catalog(catalog: str, schema: str) -> None:
     """Create catalog, schema and the raw-files volume if missing (no-op when Terraform made them)."""
-    spark = get_spark()
     if not spark.sql(f"SHOW CATALOGS LIKE '{catalog}'").collect():
         spark.sql(f"CREATE CATALOG IF NOT EXISTS {catalog}")
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{schema}")
@@ -84,7 +90,7 @@ def ensure_catalog(catalog: str, schema: str) -> None:
 def read_csv(spark: SparkSession, path: str) -> DataFrame:
     spark.conf.set("spark.sql.files.maxPartitionBytes", "128m") 
     return (
-        get_spark().read
+        spark.read
         .option("header", True)
         .option("delimiter", ",")
         .option("inferSchema", True)
@@ -101,7 +107,6 @@ def load_bronze(
     file_glob: str,
 ):
 
-    spark = get_spark()
     target = full_name(catalog, schema, table)
 
     source = read_csv(
@@ -149,7 +154,6 @@ def load_bronze(
 def last_write(table: str):
     """Timestamp of the last data change of a Delta table, None if the table does not exist.
     Maintenance (OPTIMIZE, VACUUM) also shows up in the history but is not new data."""
-    spark = get_spark()
     if not spark.catalog.tableExists(table):
         return None
     history = DeltaTable.forName(spark, table).history()
@@ -205,20 +209,32 @@ def fill_oil(oil: DataFrame) -> DataFrame:
     return df
 
 
+def add_fourier(df: DataFrame, name: str, position: str, pairs: int) -> DataFrame:
+    """Add sin and cos columns for a season, for example week_sin_1, week_cos_1, week_sin_2, ...
+    position: SQL expression that counts full cycles, 0.5 is half a week, month or year."""
+    for k in range(1, pairs + 1):
+        angle = F.expr(f"2 * pi() * {k} * ({position})")
+        df = df.withColumn(f"{name}_sin_{k}", F.sin(angle)).withColumn(f"{name}_cos_{k}", F.cos(angle))
+    return df
+
+
 def split_by_date(df: DataFrame, train_start: str, train_end: str, days: int = 16) -> DataFrame:
-    """Add a split column: test = after train_end, validation = last 16 days before that, train = the rest."""
+    """Add a split column: test = after train_end, validation = last 16 days before that, train = the rest.
+    The four validation windows of the models are the last 4 x 16 days before the test."""
     keys = ["store_nbr", "family"]
     date = F.col("date")
     validation_start = F.date_sub(F.lit(train_end), days - 1)
+    first_window_start = F.date_sub(F.lit(train_end), 4 * days - 1)
 
     df = df.withColumn("split", F.when(date > train_end, "test")
                                  .when(date >= validation_start, "validation")
                                  .otherwise("train"))
 
-    # a store does not sell every family from day one: remove the zeros before the first sale
-    first_sale = df.filter("split != 'test' AND sales > 0").groupBy(keys).agg(F.min("date").alias("first_sale"))
+    # a store does not sell every family from day one: remove the zeros before the first sale.
+    # only days before the first validation window decide this. From then on all rows stay, like in the test
+    first_sale = df.filter((date < first_window_start) & (F.col("sales") > 0)).groupBy(keys).agg(F.min("date").alias("first_sale"))
     df = df.join(first_sale, keys, "left")
-    df = df.filter((F.col("split") == "test") | ((date >= train_start) & (date >= F.col("first_sale"))))
+    df = df.filter((date >= first_window_start) | ((date >= train_start) & (date >= F.col("first_sale"))))
     return df.drop("first_sale")
 
 
@@ -237,10 +253,9 @@ FEATURE_TYPES = {
 
 def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str = "",
                always: bool = False) -> DataFrame:
-    """Overwrite the Delta table target with df. Skipped if the sources did not change since the last write.
+    """Overwrite the Delta table target with df. Skipped if the sources and the columns did not change since the last write.
     always=True or job parameter force=true: write anyway.
     primary_key: needed for the Feature Store, e.g. "store_nbr, family, date TIMESERIES"."""
-    spark = get_spark()
     force = always or get_param("force", "false").lower() == "true"
     target_time = last_write(target)
 
@@ -251,7 +266,8 @@ def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str 
             raise ValueError(f"source table {source} does not exist - run the previous layer's job first")
         source_times.append(source_time)
 
-    if not force and target_time is not None and target_time >= max(source_times):
+    same_columns = target_time is not None and spark.table(target).columns == df.columns
+    if not force and same_columns and target_time >= max(source_times):
         print(f"sources unchanged since {target} was written - nothing to do")
         return spark.table(target)
 
@@ -266,80 +282,3 @@ def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str 
             spark.sql(f"ALTER TABLE {target} ALTER COLUMN {column} SET NOT NULL")
         spark.sql(f"ALTER TABLE {target} ADD CONSTRAINT {table_name}_pk PRIMARY KEY ({primary_key})")
     return spark.table(target)
-
-
-# ------------------------------------------------------------------ job log
-JOB_LOG_TABLE = "job_log"
-
-
-def get_job_ids() -> dict[str, str]:
-    return {name: get_param(name, "manual")
-            for name in ("job_id", "job_run_id", "task_key", "task_run_id")}
-
-
-def _source_of(catalog: str, params: dict) -> str:
-    """What a task loaded from: the raw files (bronze: 'files') or tables (silver, gold: 'source_table',
-    several names separated by commas)."""
-    import glob
-
-    if "files" in params:
-        return ", ".join(sorted(glob.glob(f"{raw_path(catalog)}/{params['files']}")))
-    if "source_table" in params:
-        source_schema = get_param("source_schema", "bronze")
-        return ", ".join(full_name(catalog, source_schema, t) for t in params["source_table"].split(","))
-    return ""
-
-
-def get_table_tasks(job_run_id: str) -> list[dict]:
-    """Every task of the job run that loads a table, i.e. has 'table' in its base_parameters
-    (set in resources/*.job.yml): task_key, task_run_id, status, ended_at and params.
-    A retried task is listed once, with its last attempt."""
-    if not job_run_id.isdigit():
-        return []
-    from databricks.sdk import WorkspaceClient  # preinstalled on Databricks
-    run = WorkspaceClient().jobs.get_run(int(job_run_id))
-    tasks = {}
-    for t in sorted(run.tasks or [], key=lambda t: t.attempt_number or 0):
-        params = (t.notebook_task.base_parameters or {}) if t.notebook_task else {}
-        if "table" in params:
-            state = t.state.result_state or t.state.life_cycle_state      # SUCCESS, FAILED, TIMEDOUT, ...
-            tasks[t.task_key] = {
-                "task_key": t.task_key, "task_run_id": str(t.run_id), "status": state.value, "params": params,
-                "ended_at": datetime.fromtimestamp(t.end_time / 1000, tz=timezone.utc) if t.end_time else None}
-    return list(tasks.values())
-
-
-def write_job_log(catalog: str, schema: str, job_id: str, job_run_id: str,
-                  sources: dict[str, dict] | None = None) -> DataFrame:
-    """Append one row per table to <catalog>.<schema>.job_log and return this run's rows.
-    task_status is the result of the task (SUCCESS, FAILED, ...), task_ended_at when it finished.
-    The log is stored next to the tables it describes; the schema is created by Terraform.
-    In a job run the tables come from the tasks' parameters; for a manual run pass
-    sources={table: {"files": "train*.csv"}} (bronze) or {table: {"source_table": "train"}} (silver)."""
-    spark = get_spark()
-    tasks = get_table_tasks(job_run_id) or [
-        {"task_key": "manual", "task_run_id": "manual", "status": "manual", "ended_at": None,
-         "params": {"table": table, **src}} for table, src in (sources or {}).items()]
-    rows = []
-    for task in tasks:
-        params = task["params"]
-        table = params["table"]
-        target = full_name(catalog, schema, table)
-        ids = (job_id, job_run_id, task["task_key"], task["task_run_id"], task["status"], task["ended_at"], table)
-        source = _source_of(catalog, params)
-        if spark.catalog.tableExists(target):
-            df = spark.table(target)
-            rows.append((*ids, df.count(), len(df.columns), ", ".join(df.columns),
-                         source, last_write(target)))
-        else:
-            rows.append((*ids, None, None, None, source, None))
-
-    log = (spark.createDataFrame(rows, "job_id string, _job_run_id string, task_key string, "
-                                       "task_run_id string, task_status string, "
-                                       "task_ended_at timestamp, table_name string, "
-                                       "rows long, columns int, column_names string, "
-                                       "_source_file string, _ingested_at timestamp")
-           .withColumn("logged_at", F.current_timestamp()))
-    target = full_name(catalog, schema, JOB_LOG_TABLE)
-    log.write.format("delta").mode("append").option("mergeSchema", "true").saveAsTable(target)
-    return log

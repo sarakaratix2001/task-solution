@@ -26,16 +26,27 @@ resources:
         - {name: source_schema, default: "${var.gold_schema}"}
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
         - {name: train_start,   default: "${var.train_start}"}
-        - {name: train_end,     default: "${var.train_end}"}
+        - {name: train_end,     default: "${var.train_end}"}   # or latest: the last 16 days are the test period
+        - {name: gold_table,    default: "${var.ml_sales_forecast_table}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
         - {name: model_name,    default: "${var.sales_model}"}
         - {name: experiment_id, default: "${resources.experiments.lstm_experiment.id}"}
+        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.gold_schema}/${var.figures_volume}/dl"}
         - {name: job_id,        default: "{{job.id}}"}
         - {name: job_run_id,    default: "{{job.run_id}}"}
 
+      # Packages of all tasks. Installed from requirements.txt before a notebook starts
+      environments:
+        - environment_key: packages
+          spec:
+            environment_version: "5"
+            dependencies:
+              - "-r ${workspace.file_path}/requirements.txt"
+
       tasks:
         - task_key: sales_features
+          environment_key: packages
           notebook_task:
             notebook_path: ../notebooks/dl/sales_features.ipynb
             base_parameters:
@@ -45,6 +56,7 @@ resources:
               source_table: "${var.ml_sales_forecast_table}"
 
         - task_key: train_test_split
+          environment_key: packages
           notebook_task:
             notebook_path: ../notebooks/dl/train_test_split.ipynb
             base_parameters:
@@ -54,6 +66,7 @@ resources:
               source_table: "${var.ml_sales_forecast_table}"
 
         - task_key: train_lstm
+          environment_key: packages
           depends_on:
             - {task_key: sales_features}
             - {task_key: train_test_split}
@@ -67,6 +80,7 @@ resources:
               table: "${var.forecast_lstm_table}"
 
         - task_key: evaluate_models
+          environment_key: packages
           depends_on:
             - {task_key: train_lstm}
           notebook_task:
@@ -77,12 +91,15 @@ resources:
               table: "${var.model_scores_table}"
 
         - task_key: explain_lstm
+          environment_key: packages
           depends_on:
             - {task_key: train_lstm}
           notebook_task:
             notebook_path: ../notebooks/dl/explain_lstm.ipynb
+            base_parameters: {task_key: "{{task.name}}"}
 
         - task_key: job_logs
+          environment_key: packages
           run_if: ALL_DONE
           depends_on:
             - {task_key: sales_features}

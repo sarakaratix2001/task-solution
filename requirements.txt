@@ -1,0 +1,9 @@
+# Packages of the notebooks. The jobs install them (see "environments" in resources/).
+# The versions are fixed, so a first run gets the same packages as every other run.
+# On your own computer: pip install -r requirements.txt
+# pandas, numpy, matplotlib, mlflow and pyspark are already part of Databricks.
+scikit-learn==1.6.1
+xgboost==3.4.1
+shap==0.54.1
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0         # small version without GPU. On a GPU: remove the line above

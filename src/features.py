@@ -21,7 +21,7 @@ BINARY = ["is_weekend", "is_payday", "is_national_holiday", "is_regional_holiday
 FEATURES = NUMBERS + SKEWED + ONE_HOT + LABELS + BINARY
 
 
-def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
+def build_pipeline() -> Pipeline:
     """Preprocessing pipeline. Fit it on the training rows only."""
     numbers = Pipeline([
         ("impute", SimpleImputer(strategy="median")),
@@ -38,7 +38,7 @@ def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
 
     preprocess = ColumnTransformer([
         ("numbers", numbers, NUMBERS),
-        ("skewed", skewed, skewed_columns),
+        ("skewed", skewed, SKEWED),
         ("one_hot", one_hot, ONE_HOT),
         ("labels", labels, LABELS),
         ("binary", "passthrough", BINARY),
@@ -46,3 +46,29 @@ def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
     preprocess.set_output(transform="pandas")
 
     return Pipeline([("preprocess", preprocess)])
+
+
+def prepare(preprocessing, df):
+    """Finished model inputs. The encoded store and family get new names, because the table also keeps the real ones.
+    float32 is what XGBoost uses inside, and it needs half the memory."""
+    inputs = preprocessing.transform(df[FEATURES]).astype("float32")
+    return inputs.rename(columns={"store_nbr": "store_code", "family": "family_code"})
+
+
+def feature_group(name):
+    """Group of a feature, to add up the importance of similar features."""
+    if name == "base_forecast":
+        return "base forecast"
+    if name.startswith("sales_") or name == "zero_share_28":
+        return "sales features"
+    if name.startswith("onpromotion"):
+        return "promotion"
+    if name.startswith("store_") or name in ["city", "state", "cluster", "transactions_lag_16"]:
+        return "store"
+    if name.endswith("_holiday") or name in ["is_event", "is_earthquake", "is_work_day"]:
+        return "holidays and events"
+    if name in ["family", "family_code"]:
+        return "family"
+    if name == "oil_lag_16":
+        return "oil"
+    return "calendar and trend"

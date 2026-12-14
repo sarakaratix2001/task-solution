@@ -1,7 +1,9 @@
-"""Charts shared by the EDA and ML notebooks. Every chart is shown and, inside an MLflow run, saved to it."""
+"""Charts shared by all notebooks. Every chart is shown, saved as PNG in the figures folder and added to the MLflow run."""
 from __future__ import annotations
 
 import re
+from functools import cache
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import mlflow
@@ -9,6 +11,8 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.dates import DateFormatter, YearLocator
+
+from utils import get_param, spark
 
 BLUE, ORANGE, MUTED = "#257de0", "#f47230", "#c9c9c9"
 GREEN, PURPLE, RED = "#0f9d6b", "#9b3fb5", "#c8102e"
@@ -30,11 +34,27 @@ def canvas(title: str, size: tuple[float, float] = (11, 3.6), rows: int = 1, col
     return fig, axes
 
 
+@cache
+def figures_folder() -> Path | None:
+    """Folder for the charts of this task, for example /Volumes/favorita_dev/gold/figures/ml/evaluate_models.
+    It is created if it does not exist. None if the job parameter figures_folder is missing."""
+    folder = get_param("figures_folder")
+    if not folder:
+        return None
+    catalog, schema, volume = folder.split("/")[2:5]
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{schema}.{volume}")
+    path = Path(folder) / get_param("task_key")
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def finish(fig) -> None:
-    """Show the chart; inside an MLflow run also save it, named after its title."""
+    """Show the chart and save it, named after its title: in the figures folder and, inside an MLflow run, also there."""
     fig.tight_layout()
+    name = re.sub(r"[^a-z0-9]+", "_", fig.get_suptitle().lower()).strip("_")[:80]
+    if figures_folder():
+        fig.savefig(figures_folder() / f"{name}.png", dpi=200)
     if mlflow.active_run():
-        name = re.sub(r"[^a-z0-9]+", "_", fig.get_suptitle().lower()).strip("_")[:80]
         mlflow.log_figure(fig, f"figures/{name}.png")
     plt.show()
     plt.close(fig)
@@ -221,4 +241,41 @@ def coefficient_chart(coefficients: pd.DataFrame, title: str, xlabel: str) -> No
     ax.set_yticks(range(len(middle)), middle.index, fontsize=9)
     ax.set_xlabel(xlabel, color=INK_LIGHT)
     ax.invert_yaxis()
+    finish(fig)
+
+
+def importance_chart(table: pd.DataFrame, title: str, labels: dict[str, str], error: str = "") -> None:
+    """One panel of bars per column in labels ({column: axis label}), the features in the same order in every panel.
+    error: column with the standard deviation, drawn as a thin line on the bars of the first panel."""
+    table = table.iloc[::-1]                                   # barh starts at the bottom
+    fig, axes = canvas(title, (12, 0.3 * len(table) + 1.3), 1, len(labels), sharey=True)
+    for number, (ax, (column, label)) in enumerate(zip(axes, labels.items())):
+        has_error = bool(error) and number == 0
+        ax.barh(table.index, table[column], height=0.65, color=BLUE,
+                xerr=table[error] if has_error else None, error_kw={"ecolor": INK, "elinewidth": 1})
+        ax.set_xlabel(label, color=INK_LIGHT)
+        ax.grid(False, axis="y")
+    finish(fig)
+
+
+def curve_chart(curve: pd.DataFrame, second: str, title: str, best: int, xlabel: str = "epoch") -> None:
+    """Training error (grey) and validation or test error (blue) per training step, for every model trained in steps.
+    curve:  one row per epoch or tree, columns train and second, optional also train_wape and second_wape
+    second: "validation" or "test"
+    best:   chosen number of steps, drawn as dashed line"""
+    metrics = {"": "RMSLE"}
+    if "train_wape" in curve:
+        metrics["_wape"] = "WAPE (percent)"
+    few_steps = len(curve) <= 20
+
+    fig, axes = canvas(title, (6 * len(metrics), 3.6), 1, len(metrics))
+    for ax, (ending, label) in zip(np.atleast_1d(axes), metrics.items()):
+        for name, color in [("train", INK_LIGHT), (second, BLUE)]:
+            ax.plot(curve.index, curve[name + ending], color=color, linewidth=2, marker="o" if few_steps else None, label=name)
+        ax.axvline(best, color=INK_LIGHT, linewidth=1, linestyle="--")
+        if few_steps:
+            ax.set_xticks(curve.index)
+        ax.set_xlabel(xlabel, color=INK_LIGHT)
+        ax.set_ylabel(label, color=INK_LIGHT)
+        ax.legend(frameon=False)
     finish(fig)
