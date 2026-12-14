@@ -42,6 +42,14 @@ def get_param(name: str, default: str = "") -> str:
     return os.environ.get(f"FAVORITA_{name.upper()}", default)
 
 
+def required_param(name: str) -> str:
+    """Job parameter without a default in the code: the value is set in databricks.yml and nowhere else."""
+    value = get_param(name)
+    if not value:
+        raise ValueError(f"parameter '{name}' is missing - run this notebook as a job task, the values come from databricks.yml")
+    return value
+
+
 def get_secret(key: str, scope: str | None = None) -> str:
     """Secret from the Key Vault-backed scope (redacted in output). Never print it."""
     scope = scope or get_param("secret_scope", "favorita-dev")
@@ -205,6 +213,15 @@ def fill_oil(oil: DataFrame) -> DataFrame:
     return df
 
 
+def add_fourier(df: DataFrame, name: str, position: str, pairs: int) -> DataFrame:
+    """Add sin and cos columns for a season, for example week_sin_1, week_cos_1, week_sin_2, ...
+    position: SQL expression that counts full cycles, 0.5 is half a week, month or year."""
+    for k in range(1, pairs + 1):
+        angle = F.expr(f"2 * pi() * {k} * ({position})")
+        df = df.withColumn(f"{name}_sin_{k}", F.sin(angle)).withColumn(f"{name}_cos_{k}", F.cos(angle))
+    return df
+
+
 def split_by_date(df: DataFrame, train_start: str, train_end: str, days: int = 16) -> DataFrame:
     """Add a split column: test = after train_end, validation = last 16 days before that, train = the rest."""
     keys = ["store_nbr", "family"]
@@ -237,7 +254,7 @@ FEATURE_TYPES = {
 
 def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str = "",
                always: bool = False) -> DataFrame:
-    """Overwrite the Delta table target with df. Skipped if the sources did not change since the last write.
+    """Overwrite the Delta table target with df. Skipped if the sources and the columns did not change since the last write.
     always=True or job parameter force=true: write anyway.
     primary_key: needed for the Feature Store, e.g. "store_nbr, family, date TIMESERIES"."""
     spark = get_spark()
@@ -251,7 +268,8 @@ def load_table(df: DataFrame, sources: list[str], target: str, primary_key: str 
             raise ValueError(f"source table {source} does not exist - run the previous layer's job first")
         source_times.append(source_time)
 
-    if not force and target_time is not None and target_time >= max(source_times):
+    same_columns = target_time is not None and spark.table(target).columns == df.columns
+    if not force and same_columns and target_time >= max(source_times):
         print(f"sources unchanged since {target} was written - nothing to do")
         return spark.table(target)
 

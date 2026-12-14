@@ -21,7 +21,7 @@ BINARY = ["is_weekend", "is_payday", "is_national_holiday", "is_regional_holiday
 FEATURES = NUMBERS + SKEWED + ONE_HOT + LABELS + BINARY
 
 
-def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
+def build_pipeline() -> Pipeline:
     """Preprocessing pipeline. Fit it on the training rows only."""
     numbers = Pipeline([
         ("impute", SimpleImputer(strategy="median")),
@@ -38,7 +38,7 @@ def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
 
     preprocess = ColumnTransformer([
         ("numbers", numbers, NUMBERS),
-        ("skewed", skewed, skewed_columns),
+        ("skewed", skewed, SKEWED),
         ("one_hot", one_hot, ONE_HOT),
         ("labels", labels, LABELS),
         ("binary", "passthrough", BINARY),
@@ -46,3 +46,10 @@ def build_pipeline(skewed_columns=SKEWED) -> Pipeline:
     preprocess.set_output(transform="pandas")
 
     return Pipeline([("preprocess", preprocess)])
+
+
+def prepare(preprocessing, df):
+    """Finished model inputs. The encoded store and family get new names, because the table also keeps the real ones.
+    float32 is what XGBoost uses inside, and it needs half the memory."""
+    inputs = preprocessing.transform(df[FEATURES]).astype("float32")
+    return inputs.rename(columns={"store_nbr": "store_code", "family": "family_code"})

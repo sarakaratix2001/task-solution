@@ -1,11 +1,14 @@
-# ML job: gold table -> features and split -> training -> evaluation.
-# The hybrids wait for the base model, because they learn from its forecasts.
+# ML job: gold table -> features and split -> preprocessing -> training -> evaluation.
+# The preprocessing runs once, XGBoost and both hybrids read its table.
+# The hybrids also wait for the base model, because they learn from its forecasts.
 #
-#   sales_features   --+-- train_base_model --+-- train_hybrid_residual --+
-#   train_test_split --+                      +-- train_hybrid_feature  --+
-#                      +-- train_baseline --------------------------------+
-#                      +-- train_xgboost ---------------------------------+-- evaluate_models, feature_importance,
-#                                                                         training_curves
+#   sales_features   --+-- train_baseline -------------------------------------+
+#   train_test_split --+-- train_base_model --+                                |
+#                      |                      +-- train_hybrid_residual -------+
+#                      |                      +-- train_hybrid_feature --------+
+#                      +-- preprocessing -----+                                |
+#                                             +-- train_xgboost ---------------+-- evaluate_models, feature_importance,
+#                                                                                  training_curves
 resources:
   # one MLflow experiment per model family
   experiments:
@@ -15,6 +18,10 @@ resources:
         - {level: CAN_READ, group_name: users}
     base_model_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-base-model
+      permissions:
+        - {level: CAN_READ, group_name: users}
+    preprocessing_experiment:
+      name: /Users/${workspace.current_user.userName}/favorita-preprocessing
       permissions:
         - {level: CAN_READ, group_name: users}
     xgboost_experiment:
@@ -51,6 +58,8 @@ resources:
         - {name: train_end,     default: "${var.train_end}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
+        - {name: prepared_table, default: "${var.sales_prepared_table}"}
+        - {name: preprocessing_name, default: "${var.preprocessing_model}"}
         - {name: model_name,    default: "${var.sales_model}"}
         - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
         - {name: job_id,        default: "{{job.id}}"}
@@ -74,6 +83,19 @@ resources:
               task_run_id: "{{task.run_id}}"
               table: "${var.sales_split_table}"
               source_table: "${var.ml_sales_forecast_table}"
+
+        - task_key: preprocessing
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+          notebook_task:
+            notebook_path: ../notebooks/ml/preprocessing.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_prepared_table}"
+              source_table: "${var.sales_features_table},${var.sales_split_table}"
+              experiment_id: "${resources.experiments.preprocessing_experiment.id}"
 
         - task_key: train_baseline
           depends_on:
@@ -101,8 +123,7 @@ resources:
 
         - task_key: train_xgboost
           depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
+            - {task_key: preprocessing}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
             base_parameters:
@@ -114,6 +135,7 @@ resources:
 
         - task_key: train_hybrid_residual
           depends_on:
+            - {task_key: preprocessing}
             - {task_key: train_base_model}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
@@ -127,6 +149,7 @@ resources:
 
         - task_key: train_hybrid_feature
           depends_on:
+            - {task_key: preprocessing}
             - {task_key: train_base_model}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
@@ -179,6 +202,7 @@ resources:
           depends_on:
             - {task_key: sales_features}
             - {task_key: train_test_split}
+            - {task_key: preprocessing}
             - {task_key: train_baseline}
             - {task_key: train_base_model}
             - {task_key: train_xgboost}
