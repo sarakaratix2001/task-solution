@@ -5,7 +5,8 @@ import torch
 from sklearn.base import BaseEstimator
 from torch import nn
 
-from features import FEATURES, LABELS, build_pipeline
+from base_model import rmsle, wape
+from features import FEATURES, LABELS
 from MyLSTM import MyLSTM
 
 PAST = 56          # days the LSTM reads (8 weeks)
@@ -24,9 +25,9 @@ class SalesData:
     """All days as tensors: series x days. A series is one store and family.
 
     df needs store_nbr, family, date, sales and all FEATURES. Days without sales value are no target.
-    The preprocessing is the same as for XGBoost and is fitted on the rows before first_forecast_day."""
+    preprocessing: already fitted, the same as for XGBoost. Here it is only used for transform."""
 
-    def __init__(self, df, first_forecast_day):
+    def __init__(self, df, preprocessing, first_forecast_day):
         dates = pd.to_datetime(df["date"])
         self.series = df[["store_nbr", "family"]].drop_duplicates().sort_values(["store_nbr", "family"]).reset_index(drop=True)
         self.dates = pd.date_range(dates.min(), dates.max())
@@ -37,8 +38,8 @@ class SalesData:
         # A closed store says nothing about demand, so these days are no target. On 1 January all stores are closed, that stays.
         store_sales = df.groupby(["store_nbr", "date"])["sales"].transform("sum")
         is_closed = train_rows & (store_sales == 0) & (dates.dt.dayofyear > 1)
-        self.preprocessing = build_pipeline().fit(df.loc[train_rows, FEATURES])
-        numbers, labels = split_columns(self.preprocessing.transform(df[FEATURES]))
+        self.preprocessing = preprocessing
+        numbers, labels = split_columns(preprocessing.transform(df[FEATURES]))
         self.number_names = list(numbers.columns)
         self.label_sizes = (labels.max() + 1).tolist()
 
@@ -139,8 +140,9 @@ def evaluate(network, data, windows, batch_size=4096):
     return float(np.sqrt(squared_error / count)), absolute_error / total_sales * 100
 
 
-def train_epochs(network, data, step, epochs, learning_rate=0.002, batch_size=1024):
-    """Train and give back (epoch, training RMSLE, training WAPE) after every epoch.
+def train_epochs(network, data, step, epochs, unseen="validation", learning_rate=0.002, batch_size=1024):
+    """Train and give back (epoch, errors, forecast) after every epoch.
+    errors: RMSLE and WAPE on the training days and on the 16 unseen days. unseen: their name, "validation" or "test"
     step: days between two training windows of the same series.
     The training error is measured like the validation error and like in the other models: after the epoch, on all training days,
     every day once (windows that do not overlap)."""
@@ -159,11 +161,17 @@ def train_epochs(network, data, step, epochs, learning_rate=0.002, batch_size=10
             nn.utils.clip_grad_norm_(network.parameters(), 1.0)
             optimizer.step()
         schedule.step()
-        yield epoch, *evaluate(network, data, all_days)
+
+        train, train_wape = evaluate(network, data, all_days)
+        forecast = predict_window(network, data)
+        errors = {"train": train, unseen: rmsle(forecast["sales"], forecast["forecast"]),
+                  "train_wape": train_wape, f"{unseen}_wape": wape(forecast["sales"], forecast["forecast"])}
+        yield epoch, errors, forecast
 
 
-def predict_window(network, data, first_day):
-    """Sales forecast of all series for the 16 days from first_day, as table. Only days with a sales value."""
+def predict_window(network, data):
+    """Sales forecast of all series for the 16 days after the training days, as table. Only days with a sales value."""
+    first_day = data.first_forecast_day
     windows = data.all_series(first_day)
     network.eval()
     with torch.no_grad():

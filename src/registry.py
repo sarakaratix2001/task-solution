@@ -7,7 +7,7 @@ from mlflow.models import infer_signature
 import base_model
 import features
 import forecaster
-from base_model import RAW_COLUMNS, rmsle
+from base_model import RAW_COLUMNS, mae, mape, rmsle, wape
 from settings import gold_name
 
 CODE_FILES = [base_model.__file__, features.__file__, forecaster.__file__]      # saved with every model, it needs them to load
@@ -30,9 +30,9 @@ def register(model, example, model_name, alias, tags, code_files, predict_fn="pr
     return version
 
 
-def load_registered(alias):
-    """Load the version of the sales model with this alias, for example "xgboost"."""
-    return mlflow.sklearn.load_model(f"models:/{gold_name('model_name')}@{alias}")
+def load_registered(alias, name="model_name"):
+    """Load the version with this alias, for example "xgboost". name: job parameter with the name of the registered model"""
+    return mlflow.sklearn.load_model(f"models:/{gold_name(name)}@{alias}")
 
 
 def delta_version(spark, table):
@@ -71,6 +71,9 @@ def save_model(model, alias, test, params, validation_folds, train_folds=None, t
         "cv_rmsle": np.mean(validation_folds),
         "cv_rmsle_std": np.std(validation_folds),
         "test_rmsle": rmsle(test["sales"], test["forecast"]),
+        "test_wape": wape(test["sales"], test["forecast"]),
+        "test_mae": mae(test["sales"], test["forecast"]),
+        "test_mape": mape(test["sales"], test["forecast"]),
     }
     if train_folds is not None:
         metrics["cv_train_rmsle"] = np.mean(train_folds)
@@ -89,5 +92,5 @@ def save_model(model, alias, test, params, validation_folds, train_folds=None, t
     tags["forecast_table"] = gold_name("table")
     version = register(model, test[RAW_COLUMNS].head(), gold_name("model_name"), alias, tags, [*CODE_FILES, *code_files],
                        packages=packages)
-    print("test RMSLE", round(metrics["test_rmsle"], 4), "- registered version", version, "with alias", alias)
+    print("test RMSLE", round(metrics["test_rmsle"], 4), "- WAPE", round(metrics["test_wape"], 1), "- registered version", version, "with alias", alias)
     return test

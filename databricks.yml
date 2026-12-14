@@ -68,6 +68,8 @@ variables:
     default: gold_sales_features
   sales_split_table:
     default: gold_sales_split
+  sales_prepared_table:
+    default: gold_sales_prepared
   forecast_baseline_table:
     default: gold_forecast_baseline
   forecast_base_table:
@@ -88,6 +90,9 @@ variables:
   sales_model:
     description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and champion
     default: favorita_sales_forecast
+  preprocessing_model:
+    description: Registered preprocessing, used by XGBoost, the hybrids and the LSTM; alias current
+    default: favorita_preprocessing
   train_start:
     description: First day of the training period; before that some families have recording gaps
     default: "2015-06-01"
