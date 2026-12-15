@@ -52,19 +52,18 @@ resources:
       parameters:
         - {name: env,           default: "${bundle.target}"}
         - {name: catalog,       default: "${var.catalog}"}
-        - {name: schema,        default: "${var.gold_schema}"}
-        - {name: source_schema, default: "${var.gold_schema}"}
+        - {name: schema,        default: "${var.results_schema}"}     # for the job_log, all other names contain their schema
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
         - {name: train_start,   default: "${var.train_start}"}
         - {name: train_end,     default: "${var.train_end}"}
-        - {name: gold_table,    default: "${var.ml_sales_forecast_table}"}
+        - {name: gold_table,    default: "${var.gold_schema}.${var.ml_sales_forecast_table}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
         - {name: prepared_table, default: "${var.sales_prepared_table}"}
         - {name: preprocessing_name, default: "${var.preprocessing_model}"}
         - {name: model_name,    default: "${var.sales_model}"}
         - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
-        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.gold_schema}/${var.figures_volume}/ml"}
+        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.results_figures}/ml"}
         - {name: job_id,        default: "{{job.id}}"}
         - {name: job_run_id,    default: "{{job.run_id}}"}
 
@@ -85,7 +84,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.sales_features_table}"
-              source_table: "${var.ml_sales_forecast_table}"
+              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
 
         - task_key: train_test_split
           environment_key: packages
@@ -95,7 +94,7 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.sales_split_table}"
-              source_table: "${var.ml_sales_forecast_table}"
+              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
 
         - task_key: preprocessing
           environment_key: packages

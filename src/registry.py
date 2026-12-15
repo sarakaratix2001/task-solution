@@ -8,7 +8,7 @@ import base_model
 import features
 import forecaster
 from base_model import RAW_COLUMNS, mae, mape, rmsle, wape
-from settings import gold_name
+from settings import table_name
 
 CODE_FILES = [base_model.__file__, features.__file__, forecaster.__file__]      # saved with every model, it needs them to load
 
@@ -32,7 +32,7 @@ def register(model, example, model_name, alias, tags, code_files, predict_fn="pr
 
 def load_registered(alias, name="model_name"):
     """Load the version with this alias, for example "xgboost". name: job parameter with the name of the registered model"""
-    return mlflow.sklearn.load_model(f"models:/{gold_name(name)}@{alias}")
+    return mlflow.sklearn.load_model(f"models:/{table_name(name)}@{alias}")
 
 
 def delta_version(spark, table):
@@ -89,8 +89,8 @@ def save_model(model, alias, test, params, validation_folds, train_folds=None, t
 
     # evaluate_models reads these tags
     tags = {name: metrics[name] for name in ["cv_rmsle", "cv_rmsle_std", "train_rmsle"] if name in metrics}
-    tags["forecast_table"] = gold_name("table")
-    version = register(model, test[RAW_COLUMNS].head(), gold_name("model_name"), alias, tags, [*CODE_FILES, *code_files],
+    tags["forecast_table"] = table_name("table")
+    version = register(model, test[RAW_COLUMNS].head(), table_name("model_name"), alias, tags, [*CODE_FILES, *code_files],
                        packages=packages)
     print("test RMSLE", round(metrics["test_rmsle"], 4), "- WAPE", round(metrics["test_wape"], 1), "- registered version", version, "with alias", alias)
     return test

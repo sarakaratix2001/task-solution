@@ -36,7 +36,7 @@ def canvas(title: str, size: tuple[float, float] = (11, 3.6), rows: int = 1, col
 
 @cache
 def figures_folder() -> Path | None:
-    """Folder for the charts of this task, for example /Volumes/favorita_dev/gold/figures/ml/evaluate_models.
+    """Folder for the charts of this task, for example /Volumes/favorita_dev/results/figures/ml/evaluate_models.
     It is created if it does not exist. None if the job parameter figures_folder is missing."""
     folder = get_param("figures_folder")
     if not folder:

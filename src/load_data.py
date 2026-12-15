@@ -7,7 +7,7 @@ from base_model import time_series_folds
 from feature_table import get_features, get_split, table_or_create
 from features import FEATURES, build_pipeline, prepare
 from registry import delta_version, load_registered, register
-from settings import KEYS, gold_name
+from settings import KEYS, table_name
 from utils import load_table, spark
 
 
@@ -47,7 +47,7 @@ def create_prepared():
     preprocessing = build_pipeline().fit(fit_rows[FEATURES])
     print("fitted on", fit_rows["date"].min(), "-", fit_rows["date"].max())
 
-    split_table, feature_table, target = gold_name("split_table"), gold_name("feature_table"), gold_name("prepared_table")
+    split_table, feature_table, target = table_name("split_table"), table_name("feature_table"), table_name("prepared_table")
     # transform: training and test days with the values learned above, nothing is fitted again
     parts = [pd.concat([rows[KEYS + ["sales", "split"]], prepare(preprocessing, rows)], axis=1) for rows in (history, test)]
     prepared = pd.concat(parts)
@@ -60,14 +60,14 @@ def create_prepared():
             "fit_start": fit_rows["date"].min(),
             "fit_end": fit_rows["date"].max(),
         })
-        version = register(preprocessing, fit_rows[FEATURES].head(), gold_name("preprocessing_name"), "current",
+        version = register(preprocessing, fit_rows[FEATURES].head(), table_name("preprocessing_name"), "current",
                            {"table": target}, [], predict_fn="transform")
         print("registered version", version, "with alias current")
 
 
 def get_prepared():
     """The prepared table. It is built if it does not exist or if the split or the features are newer."""
-    return table_or_create("prepared_table", [gold_name("split_table"), gold_name("feature_table")], create_prepared)
+    return table_or_create("prepared_table", [table_name("split_table"), table_name("feature_table")], create_prepared)
 
 
 def load_preprocessing():
@@ -82,7 +82,7 @@ def load_prepared(condition, base_join=""):
     base_join: "inner" or "left" adds the column base_forecast (as log1p, like the target), inner keeps only days with a base forecast"""
     df = get_prepared().filter(condition)
     if base_join:
-        base = spark.table(gold_name("base_table")).select(*KEYS, F.log1p("forecast").alias("base_forecast"))
+        base = spark.table(table_name("base_table")).select(*KEYS, F.log1p("forecast").alias("base_forecast"))
         df = df.join(base, KEYS, base_join)
     return df.toPandas().sort_values(KEYS).reset_index(drop=True)
 

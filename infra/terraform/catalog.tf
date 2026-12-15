@@ -49,6 +49,28 @@ resource "databricks_schema" "gold" {
   comment      = "Business-level tables and features built from silver"
 }
 
+# Charts of the EDA (the EDA writes no tables)
+resource "databricks_schema" "eda" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "eda"
+  comment      = "Charts of the exploratory data analysis"
+}
+
+resource "databricks_schema" "preprocessing" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "preprocessing"
+  comment      = "Features, train-test split and prepared data for the models"
+}
+
+resource "databricks_schema" "results" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "results"
+  comment      = "Forecasts, model scores, registered models and their charts"
+}
+
 # Landing zone for the CSV files
 resource "databricks_volume" "raw" {
   for_each     = local.envs

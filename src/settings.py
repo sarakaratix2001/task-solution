@@ -6,7 +6,7 @@ from utils import full_name, required_param
 KEYS = ["store_nbr", "family", "date"]
 
 
-def gold_name(parameter):
+def table_name(parameter):
     """Full name (catalog.schema.name) of the table or model in this job parameter."""
     return full_name(required_param("catalog"), required_param("schema"), required_param(parameter))
 

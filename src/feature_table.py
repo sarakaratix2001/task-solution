@@ -4,7 +4,7 @@ a table only if it does not exist or if there is new data."""
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
-from settings import gold_name
+from settings import table_name
 from utils import add_fourier, fill_oil, lag_days, last_write, load_table, required_param, spark, split_by_date
 
 
@@ -59,17 +59,17 @@ def add_past_sales(df):
 
 def create_features():
     """Build and save the feature table. The primary key makes it a feature table in the Feature Store of Unity Catalog."""
-    gold_table, oil_table = gold_name("gold_table"), required_param("oil_table")
+    gold_table, oil_table = table_name("gold_table"), required_param("oil_table")
     df = spark.table(gold_table)
     oil = spark.table(oil_table)
     df = add_past_sales(add_calendar_and_oil(df, oil))
     df = df.drop("id", "sales", "split")
-    return load_table(df, [gold_table, oil_table], gold_name("feature_table"), primary_key="store_nbr, family, date TIMESERIES")
+    return load_table(df, [gold_table, oil_table], table_name("feature_table"), primary_key="store_nbr, family, date TIMESERIES")
 
 
 def create_split():
     """Build the fixed Kaggle-aligned 16-day holdout split and always save it."""
-    gold_table = gold_name("gold_table")
+    gold_table = table_name("gold_table")
     df = spark.table(gold_table).select("store_nbr", "family", "date", "sales")
     source_start = df.agg(F.min("date").alias("start")).first()["start"]
     if str(source_start)[:10] != "2013-01-01":
@@ -92,13 +92,13 @@ def create_split():
                      .collect())
     if len(daily_coverage) != 16 or any(row["series"] != expected_series for row in daily_coverage):
         raise ValueError("every holdout date must contain every store-family series")
-    return load_table(df, [gold_table], gold_name("split_table"), always=True)
+    return load_table(df, [gold_table], table_name("split_table"), always=True)
 
 
 def table_or_create(table, sources, create):
     """Use the table if it exists and is up to date. Build it if it does not exist or if a source has newer data.
     table: job parameter with the table name. sources: names of the tables it is built from. create: function that builds it"""
-    name = gold_name(table)
+    name = table_name(table)
     written = last_write(name)
     if written is None:
         print(name, "does not exist: it is built now")
@@ -112,8 +112,8 @@ def table_or_create(table, sources, create):
 
 
 def get_split():
-    return table_or_create("split_table", [gold_name("gold_table")], create_split)
+    return table_or_create("split_table", [table_name("gold_table")], create_split)
 
 
 def get_features():
-    return table_or_create("feature_table", [gold_name("gold_table"), required_param("oil_table")], create_features)
+    return table_or_create("feature_table", [table_name("gold_table"), required_param("oil_table")], create_features)

@@ -67,7 +67,8 @@ def get_target(default_schema: str = "bronze") -> tuple[str, str]:
 
 
 def full_name(catalog: str, schema: str, table: str) -> str:
-    return f"{catalog}.{schema}.{table}"
+    """catalog.schema.table. If table already contains its schema (results.model_scores), that one is used."""
+    return f"{catalog}.{table}" if "." in table else f"{catalog}.{schema}.{table}"
 
 
 def raw_path(catalog: str) -> str:
