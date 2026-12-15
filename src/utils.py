@@ -78,13 +78,13 @@ def raw_path(catalog: str) -> str:
 
 
 # ------------------------------------------------------------------ Unity Catalog setup
-def ensure_catalog(catalog: str, schema: str) -> None:
-    """Create catalog, schema and the raw-files volume if missing (no-op when Terraform made them)."""
+def create_schemas(catalog: str, schemas: list[str], raw_schema: str) -> None:
+    """Create the catalog, its schemas and the volume for the CSV files. What already exists stays as it is."""
     if not spark.sql(f"SHOW CATALOGS LIKE '{catalog}'").collect():
         spark.sql(f"CREATE CATALOG IF NOT EXISTS {catalog}")
-    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{schema}")
-    spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{schema}.raw "
-              "COMMENT 'Landing zone for the source CSV files'")
+    for schema in [raw_schema, *schemas]:
+        spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{schema}")
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{raw_schema}.raw")
 
 
 # ------------------------------------------------------------------ CSV -> Delta (bronze)

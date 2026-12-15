@@ -141,13 +141,17 @@ targets:
       secret_scope: favorita-prod
     run_as:
       service_principal_name: ${var.run_as_sp}
-    permissions:            # users of the workspace can look at jobs, runs, notebooks and experiments, but not change them
+    permissions:            # users of the workspace can look at runs, notebooks and experiments, but not change them
       - level: CAN_VIEW
         group_name: users
     resources:
-      jobs:                 # tag prod on every job. In dev, Databricks adds the tag dev by itself
-        favorita_bronze: {tags: {prod: favorita_github_actions}}
-        favorita_silver: {tags: {prod: favorita_github_actions}}
-        favorita_gold: {tags: {prod: favorita_github_actions}}
-        favorita_ml: {tags: {prod: favorita_github_actions}}
-        favorita_dl: {tags: {prod: favorita_github_actions}}
+      jobs:                 # the same for every job: the tag prod, and users of the workspace can start it
+        favorita_bronze: &prod_job
+          tags: {prod: favorita_github_actions}     # in dev, Databricks adds the tag dev by itself
+          permissions:
+            - level: CAN_MANAGE_RUN
+              group_name: users
+        favorita_silver: *prod_job
+        favorita_gold: *prod_job
+        favorita_ml: *prod_job
+        favorita_dl: *prod_job
