@@ -9,6 +9,7 @@ resources:
       tags:
         project: favorita
         layer: bronze
+        env: ${bundle.target}
       max_concurrent_runs: 1
       timeout_seconds: 3600
       schedule:

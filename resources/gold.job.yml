@@ -8,6 +8,7 @@ resources:
       tags:
         project: favorita
         layer: gold
+        env: ${bundle.target}
       max_concurrent_runs: 1
       timeout_seconds: 3600
       schedule:                     # one hour after the silver job
