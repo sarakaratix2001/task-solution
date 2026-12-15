@@ -96,9 +96,10 @@ resource "databricks_grants" "catalog" {
   catalog  = databricks_catalog.env[each.key].name
 
   # prod: every user can read tables, charts and models. All other catalogs: only you
+  # MANAGE: you can also rename, move and delete the tables that the jobs created
   grant {
     principal  = each.key == "prod" ? "account users" : data.databricks_current_user.me.user_name
-    privileges = each.key == "prod" ? ["USE_CATALOG", "USE_SCHEMA", "SELECT", "READ_VOLUME", "EXECUTE"] : ["ALL_PRIVILEGES"]
+    privileges = each.key == "prod" ? ["USE_CATALOG", "USE_SCHEMA", "SELECT", "READ_VOLUME", "EXECUTE"] : ["ALL_PRIVILEGES", "MANAGE"]
   }
 
   # GitHub Actions identity: deploys and runs the jobs
