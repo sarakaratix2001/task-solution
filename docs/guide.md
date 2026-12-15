@@ -34,10 +34,11 @@ This is the case for the split, the feature table and the prepared table. The fi
 ## New data
 
 1. Run the jobs `bronze`, `silver` and `gold`.
-2. Open `favorita-ml-dev` → arrow next to **Run now** → **Run now with different settings**, and set the parameter `train_end` to `latest`.
-3. For the LSTM do the same with `favorita-dl-dev`.
+2. Run `favorita-ml-dev`, then `favorita-dl-dev`.
 
-The code sees that the gold table is newer and builds the features again. With `latest`, the last 16 days of the data are the new test period, and all models are trained on the days before. Without this setting, the dates of the exercise are used: training until 30 July 2017.
+The code sees that the gold table is newer and builds the features again. The dates stay the ones of the exercise: training from 1 January 2013 to 30 July 2017, test from 31 July to 15 August 2017. They are set in `databricks.yml` (`train_start`, `train_end`) and checked by `create_split` in `src/feature_table.py`. The job stops with an error if they are different.
+
+The modeling decisions for missing dates, oil gaps, transferred holidays, zero-history series, and feature leakage are recorded in [the forecast data contract](forecast_data_contract.md).
 
 ## Install the packages
 

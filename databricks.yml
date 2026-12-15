@@ -96,10 +96,10 @@ variables:
     description: Registered preprocessing, used by XGBoost and the hybrids; alias current
     default: favorita_preprocessing
   train_start:
-    description: First day of the training period; before that some families have recording gaps
-    default: "2015-06-01"
+    description: First day of the training period
+    default: "2013-01-01"
   train_end:
-    description: Last day of the training period; the test period starts the day after
+    description: Last pre-test day; fixed at 2017-07-30 for the 16-day holdout
     default: "2017-07-30"
 
   secret_scope:
