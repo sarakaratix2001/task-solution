@@ -67,7 +67,7 @@ def get_target(default_schema: str = "bronze") -> tuple[str, str]:
 
 
 def full_name(catalog: str, schema: str, table: str) -> str:
-    """catalog.schema.table. If table already contains its schema (results.model_scores), that one is used."""
+    """catalog.schema.table. If table already contains its schema (evaluation.model_scores), that one is used."""
     return f"{catalog}.{table}" if "." in table else f"{catalog}.{schema}.{table}"
 
 

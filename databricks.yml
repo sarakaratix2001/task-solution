@@ -98,8 +98,6 @@ variables:
     default: results.forecast_hybrid_feature
   forecast_lstm_table:
     default: results.forecast_lstm
-  model_scores_table:
-    default: results.model_scores
   sales_forecast_table:
     default: results.sales_forecast
   sales_forecast_totals_table:
@@ -110,6 +108,10 @@ variables:
   results_figures:
     description: Schema and volume where the ml and dl jobs save their charts as PNG
     default: results/figures
+
+  # Evaluation, with the schema in front (created by Terraform)
+  model_scores_table:
+    default: evaluation.model_scores
 
   train_start:
     description: First day of the training period

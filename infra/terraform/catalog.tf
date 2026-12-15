@@ -68,7 +68,14 @@ resource "databricks_schema" "results" {
   for_each     = local.envs
   catalog_name = databricks_catalog.env[each.key].name
   name         = "results"
-  comment      = "Forecasts, model scores, registered models and their charts"
+  comment      = "Forecasts, registered models and their charts"
+}
+
+resource "databricks_schema" "evaluation" {
+  for_each     = local.envs
+  catalog_name = databricks_catalog.env[each.key].name
+  name         = "evaluation"
+  comment      = "Scores of all models"
 }
 
 # Landing zone for the CSV files
