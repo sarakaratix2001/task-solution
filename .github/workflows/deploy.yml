@@ -1,0 +1,71 @@
+# CD with Databricks Asset Bundles - no stored password:
+# the Databricks CLI exchanges GitHub's OIDC token for an Entra ID token itself.
+#   push to any branch except main -> deploy to DEV
+#   Actions -> Deploy -> Run workflow (choose branch, optionally run the job)
+#   tag v*                         -> deploy to PROD after approval
+name: Deploy
+
+on:
+  push:
+    branches-ignore: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      run_job:
+        description: "Also run the job after deploying to dev"
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write          # lets the job request a GitHub OIDC token
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_type == 'tag' && 'prod' || 'dev' }}
+  cancel-in-progress: false
+
+env:
+  DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+  DATABRICKS_AUTH_TYPE: github-oidc-azure
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+
+jobs:
+  dev:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v5
+      - uses: databricks/setup-cli@main
+      - name: Who am I (proves the OIDC login)
+        run: databricks current-user me --output json | python3 -c "import json,sys; u=json.load(sys.stdin); print('logged in as', u.get('displayName'), u.get('userName'))"
+      - name: Validate bundle
+        run: databricks bundle validate -t dev
+      - name: Deploy to dev
+        run: databricks bundle deploy -t dev
+      - name: Run the job
+        if: inputs.run_job == true
+        run: databricks bundle run favorita_bronze -t dev
+      - name: Summary
+        if: always()
+        run: |
+          echo "### ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7} -> dev" >> "$GITHUB_STEP_SUMMARY"
+          databricks bundle summary -t dev >> "$GITHUB_STEP_SUMMARY" || true
+
+  prod:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      BUNDLE_VAR_run_as_sp: ${{ secrets.AZURE_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Only commits already on main can be released
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: databricks/setup-cli@main
+      - run: databricks bundle validate -t prod
+      - run: databricks bundle deploy -t prod
+      - run: databricks bundle summary -t prod >> "$GITHUB_STEP_SUMMARY"

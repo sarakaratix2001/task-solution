@@ -1,18 +1,15 @@
-# CI: runs on every pull request and every push to main.
-# Checks only - nothing is deployed from here (that is deploy.yml, added later).
+# CI: runs on every push to every branch. Checks only - deploying is deploy.yml.
 name: CI
 
 on:
   push:
-    branches: ["main"]
-  pull_request:
-    branches: ["main"]
-  workflow_dispatch:          # run it by hand from the Actions tab
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:                  # a new push cancels the older run of the same branch
+concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
@@ -21,21 +18,21 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
-          fetch-depth: 0      # full history, so old commits are scanned too
+          fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # 2) Terraform: formatted and valid (no Azure login needed)
+  # 2) Terraform: formatted and valid, no state or tfvars committed
   terraform:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: infra/terraform
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
@@ -51,14 +48,21 @@ jobs:
             echo "::error::Terraform state or tfvars is committed"; exit 1
           fi
 
-  # 3) Python: lint + tests - runs automatically once src/ exists
+  # 3) Python: lint the notebooks and src/
   python:
-    if: ${{ hashFiles('src/**/*.py') != '' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - run: pip install ruff
       - run: ruff check src notebooks
+
+  # 4) Bundle: databricks.yml and the job YAML are valid (no Databricks login needed for syntax)
+  bundle-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 -c "import yaml,glob; [yaml.safe_load(open(f)) for f in ['databricks.yml', *glob.glob('resources/*.yml')]]; print('bundle YAML OK')"

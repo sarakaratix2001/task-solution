@@ -1,0 +1,96 @@
+# Databricks Asset Bundle - the workloads (jobs + code).
+# The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
+bundle:
+  name: favorita
+
+sync:
+  include:
+    - src/**
+    - notebooks/**
+  exclude:
+    - data/**
+    - infra/**
+    - "**/__pycache__/**"
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Catalog created by Terraform for this environment
+  bronze_schema:
+    description: Schema the tables are written to
+    default: bronze
+  silver_schema:
+    description: Schema holding the silver tables (created by Terraform)
+    default: silver
+  gold_schema:
+    description: Schema holding the gold tables (created by Terraform)
+    default: gold
+  
+  raw_schema:
+    description: Schema holding the raw volume with the source CSVs
+    default: favorita
+
+  # Bronze table names (all in ${var.bronze_schema})
+  bronze_train_table:
+    default: bronze_train
+  bronze_test_table:
+    default: bronze_test
+  bronze_stores_table:
+    default: bronze_stores
+  bronze_oil_table:
+    default: bronze_oil
+  bronze_holidays_table:
+    default: bronze_holidays
+  bronze_transactions_table:
+    default: bronze_transactions
+
+  # Silver table names (all in ${var.silver_schema})
+  train_table:
+    default: train
+  test_table:
+    default: test
+  stores_table:
+    default: stores
+  oil_table:
+    default: oil
+  holidays_table:
+    default: holidays_events
+  transactions_table:
+    default: transactions
+
+  # Gold table name (in ${var.gold_schema})
+  sales_features_table:
+    default: sales_features
+
+  secret_scope:
+    description: Key Vault-backed secret scope created by Terraform
+  schedule_pause_status:
+    default: PAUSED
+  run_as_sp:
+    description: Application ID of the GitHub Actions identity (set by CI for prod)
+    default: ""
+
+targets:
+  dev:
+    mode: development          
+    default: true
+    variables:
+      catalog: favorita_dev
+      secret_scope: favorita-dev
+    
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
+    variables:
+      catalog: favorita_prod
+      secret_scope: favorita-prod
+      schedule_pause_status: UNPAUSED
+    run_as:
+      service_principal_name: ${var.run_as_sp}
+    permissions:
+      - level: CAN_VIEW
+        group_name: users
