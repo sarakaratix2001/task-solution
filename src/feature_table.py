@@ -71,13 +71,19 @@ def create_split():
     """Build the fixed Kaggle-aligned 16-day holdout split and always save it."""
     gold_table = table_name("gold_table")
     df = spark.table(gold_table).select("store_nbr", "family", "date", "sales")
-    source_start = df.agg(F.min("date").alias("start")).first()["start"]
+    source_check = df.agg(
+        F.min("date").alias("start"),
+        F.sum(F.when(F.col("sales").isNull() | (F.col("sales") < 0), 1).otherwise(0)).alias("invalid_sales"),
+    ).first()
+    source_start = source_check["start"]
     if str(source_start)[:10] != "2013-01-01":
         raise ValueError("the source history must start on 2013-01-01")
     # the EDA checks this too, but it is a separate job. So the training does not depend on it
-    if df.filter("sales IS NULL OR sales < 0").count() > 0:
+    if source_check["invalid_sales"] > 0:
         raise ValueError("the gold table has empty or negative sales")
-    if df.select("store_nbr", "family", "date").distinct().count() != df.count():
+    duplicate_key = (df.groupBy("store_nbr", "family", "date").count()
+                     .filter(F.col("count") > 1).limit(1).count())
+    if duplicate_key > 0:
         raise ValueError("the gold table has more than one row per store, family and day")
     train_start = required_param("train_start")
     train_end = required_param("train_end")
