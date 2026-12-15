@@ -14,17 +14,17 @@ resources:
   # one MLflow experiment per model family
   experiments:
     baseline_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-baseline
+      name: /Users/${workspace.current_user.userName}/favorita-baseline
     base_model_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-base-model
+      name: /Users/${workspace.current_user.userName}/favorita-base-model
     preprocessing_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-preprocessing
+      name: /Users/${workspace.current_user.userName}/favorita-preprocessing
     xgboost_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-xgboost
+      name: /Users/${workspace.current_user.userName}/favorita-xgboost
     hybrid_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-hybrid
+      name: /Users/${workspace.current_user.userName}/favorita-hybrid
     evaluation_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-evaluation
+      name: /Users/${workspace.current_user.userName}/favorita-evaluation
 
   jobs:
     favorita_ml:

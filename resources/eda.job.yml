@@ -3,11 +3,11 @@
 resources:
   experiments:
     eda_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-eda
+      name: /Users/${workspace.current_user.userName}/favorita-eda
 
   jobs:
     favorita_eda:
-      name: favorita-4-eda-${bundle.target}
+      name: favorita-eda-${bundle.target}
       description: Exploratory data analysis of the gold table (training period only), logged to MLflow
       tags:
         project: favorita
