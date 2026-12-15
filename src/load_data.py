@@ -22,6 +22,16 @@ def load_sales(columns=None, only_test=False):
     return sales.join(features, KEYS).toPandas().sort_values(KEYS).reset_index(drop=True)
 
 
+def load_all_days(columns):
+    """Like load_sales, but with every day of every series, because the LSTM reads the days one after the other.
+    Days that are not in the split table have no sales value and are no target."""
+    sales = get_split().select(KEYS + ["sales", "split"])
+    first_day, last_day = sales.selectExpr("min(date)", "max(date)").first()
+    features = get_features().select(list(dict.fromkeys(KEYS + columns)))
+    features = features.filter(f"date BETWEEN '{first_day}' AND '{last_day}'")
+    return features.join(sales, KEYS, "left").toPandas().sort_values(KEYS).reset_index(drop=True)
+
+
 def save_table(spark, df, sources, target):
     """Save a pandas table as Delta table. sources: the tables it was made from."""
     load_table(spark.createDataFrame(df), sources, target, always=True)
