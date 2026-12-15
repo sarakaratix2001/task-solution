@@ -8,7 +8,7 @@
 resources:
   experiments:
     lstm_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-lstm
+      name: /Users/${workspace.current_user.userName}/favorita-lstm
 
   jobs:
     favorita_dl:
