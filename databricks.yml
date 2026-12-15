@@ -144,3 +144,10 @@ targets:
     permissions:            # users of the workspace can look at jobs, runs, notebooks and experiments, but not change them
       - level: CAN_VIEW
         group_name: users
+    resources:
+      jobs:                 # tag prod on every job. In dev, Databricks adds the tag dev by itself
+        favorita_bronze: {tags: {prod: favorita_github_actions}}
+        favorita_silver: {tags: {prod: favorita_github_actions}}
+        favorita_gold: {tags: {prod: favorita_github_actions}}
+        favorita_ml: {tags: {prod: favorita_github_actions}}
+        favorita_dl: {tags: {prod: favorita_github_actions}}

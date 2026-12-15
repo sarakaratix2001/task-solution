@@ -33,7 +33,6 @@ resources:
       tags:
         project: favorita
         layer: ml
-        env: ${bundle.target}
       max_concurrent_runs: 1
       timeout_seconds: 28800
 
