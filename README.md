@@ -82,4 +82,3 @@ To open the repo in Databricks:
 2. Click **Workspace** on the left, go to your own folder and click **Create** → **Git folder**.
 3. Paste the HTTPS address from the green button **Code** on GitHub and click **Create Git folder**.
 
-The Git folder shows the code without results. To run it, use the jobs, because they pass on the table names and dates.
