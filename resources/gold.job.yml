@@ -1,0 +1,46 @@
+# Gold job: silver tables joined into one modelling table, one row per store x family x date.
+# Missing values stay NULL; they are handled after the train/test split. Runs on serverless compute.
+resources:
+  jobs:
+    favorita_gold:
+      name: favorita-gold-${bundle.target}
+      description: Silver Delta tables -> one modelling table per store, family and date (rewritten only when silver changed)
+      tags:
+        project: favorita
+        layer: gold
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      schedule:                     # one hour after the silver job
+        quartz_cron_expression: "0 0 7 * * ?"
+        timezone_id: Europe/Berlin
+        pause_status: ${var.schedule_pause_status}
+
+      # Job parameters reach every notebook as widgets (read with utils.get_param)
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.gold_schema}"}
+        - {name: source_schema, default: "${var.silver_schema}"}
+        - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
+        - {name: secret_scope,  default: "${var.secret_scope}"}
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      tasks:
+        - task_key: gold_sales
+          notebook_task:
+            notebook_path: ../notebooks/gold/gold_sales.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.ml_sales_forecast_table}"
+              # order matters: the notebook reads them as sales, stores, oil, holidays, transactions
+              source_table: "${var.train_table},${var.stores_table},${var.oil_table},${var.holidays_table},${var.transactions_table}"
+
+        - task_key: job_logs
+          run_if: ALL_DONE          # runs even when the gold task failed
+          depends_on:
+            - {task_key: gold_sales}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

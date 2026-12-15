@@ -1,7 +1,7 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
 bundle:
-  name: favorita-silver
+  name: favorita-gold
 
 sync:
   include:
@@ -61,8 +61,8 @@ variables:
     default: transactions
 
   # Gold table name (in ${var.gold_schema})
-  sales_features_table:
-    default: sales_features
+  ml_sales_forecast_table:
+    default: gold_ml_sales_forecast
 
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform

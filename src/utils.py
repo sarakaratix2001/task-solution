@@ -178,6 +178,23 @@ def transform(df: DataFrame, types: dict[str, str], keys: list[str] | None = Non
     return df.filter(~has_null_key).dropDuplicates(keys).unionByName(df.filter(has_null_key).dropDuplicates())
 
 
+def holiday_flags(holidays: DataFrame, locale: str, flags: dict[str, str],
+                  place: str | None = None) -> DataFrame:
+    """Gold: True/False columns for one holiday level, one row per date (and place).
+      locale: National, Regional or Local
+      flags:  {column: SQL condition on the holiday rows}
+      place:  store column that locale_name is matched with (state or city); none for national"""
+    keys = ["date"] + ([F.col("locale_name").alias(place)] if place else [])
+    return (holidays.filter(F.col("locale") == locale)
+            .groupBy(*keys)
+            .agg(*[F.max(F.expr(condition)).alias(name) for name, condition in flags.items()]))
+
+
+def lag_days(df: DataFrame, column: str, name: str, days: int = 16) -> DataFrame:
+    """Gold: shift df by a number of calendar days, so a date gets the value of column from days earlier."""
+    return df.withColumn("date", F.date_add("date", days)).withColumnRenamed(column, name)
+
+
 def load_table(df: DataFrame, sources: list[str], target: str) -> DataFrame:
     """Write df to the Delta table target (overwrite); used for silver and gold.
     Skipped when none of the source tables changed since target was written.
