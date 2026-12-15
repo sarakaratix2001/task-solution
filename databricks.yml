@@ -1,8 +1,9 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, schemas, volumes, secret scopes) comes from infra/terraform.
-# Order of the jobs: 1 bronze, 2 silver, 3 gold, 5 ml, 6 dl. Job 4 is the EDA, it is on the branch eda.
+# This is the branch eda: it deploys only job 4, the EDA, and only to dev. All other jobs are on main.
+# The own bundle name keeps this job apart from the jobs of main.
 bundle:
-  name: favorita-forecasting
+  name: favorita-eda
 
 sync:
   include:
@@ -16,7 +17,7 @@ sync:
     - "**/__pycache__/**"
 
 include:
-  - resources/*.yml
+  - resources/eda.job.yml
 
 variables:
   catalog:
@@ -65,6 +66,11 @@ variables:
   # Gold table name (in ${var.gold_schema})
   ml_sales_forecast_table:
     default: gold_ml_sales_forecast
+
+  # EDA: only charts, no tables
+  eda_figures:
+    description: Schema and volume where the EDA job saves its charts as PNG
+    default: eda/figures
 
   # Preprocessing, with the schema in front (created by Terraform)
   sales_features_table:
