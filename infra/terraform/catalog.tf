@@ -49,7 +49,7 @@ resource "databricks_schema" "gold" {
   comment      = "Business-level tables and features built from silver"
 }
 
-# Charts of the EDA (the EDA writes no tables)
+# Charts of the EDA (its notebook and job are on the branch eda)
 resource "databricks_schema" "eda" {
   for_each     = local.envs
   catalog_name = databricks_catalog.env[each.key].name
