@@ -2,13 +2,13 @@
 # the Databricks CLI exchanges GitHub's OIDC token for an Entra ID token itself.
 #   push to any branch except main -> deploy to DEV
 #   Actions -> Deploy -> Run workflow (choose branch, for example main) -> deploy to DEV
-#   tag v*                         -> deploy to PROD (waits for approval only if the environment prod has reviewers)
+#   tag v*-eda on this branch      -> deploy the EDA job to PROD (waits for approval only if the environment prod has reviewers)
 name: Deploy
 
 on:
   push:
     branches-ignore: ["main"]
-    tags: ["v*"]
+    tags: ["v*-eda"]
   workflow_dispatch:
 
 permissions:
@@ -55,8 +55,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: Only commits already on main can be released
-        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Only commits of the branch eda can be released
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/eda
+      - name: Leave out the ML job, in prod it comes from main
+        run: sed -i '/ml.job.yml/d' databricks.yml
       - uses: databricks/setup-cli@main
       - run: databricks bundle validate -t prod
       - run: databricks bundle deploy -t prod

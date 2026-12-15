@@ -2,6 +2,7 @@
 # The platform (workspace, catalogs, schemas, volumes, secret scopes) comes from infra/terraform.
 # This branch updates the two jobs favorita-ml-dev and favorita-eda-dev. Both belong to the bundle favorita-ml.
 # Keep both files in the list below: a job that is missing there is deleted at the next deploy.
+# In prod only the EDA job comes from this branch (tag v*-eda), the ML job comes from main.
 bundle:
   name: favorita-ml
 
@@ -151,3 +152,9 @@ targets:
     permissions:            # users of the workspace can look at jobs, runs, notebooks and experiments, but not change them
       - level: CAN_VIEW
         group_name: users
+    resources:
+      jobs:
+        favorita_eda:
+          permissions:      # they can also start the EDA with Run now
+            - level: CAN_MANAGE_RUN
+              group_name: users
