@@ -3,7 +3,7 @@
 resources:
   jobs:
     favorita_gold:
-      name: favorita-3-gold-${bundle.target}
+      name: favorita-gold-${bundle.target}
       description: Silver Delta tables -> one modelling table per store, family and date (rewritten only when silver changed)
       tags:
         project: favorita

@@ -28,7 +28,7 @@ resources:
 
   jobs:
     favorita_ml:
-      name: favorita-5-ml-${bundle.target}
+      name: favorita-ml-${bundle.target}
       description: Features, train-test split, training of baseline, base model, XGBoost and hybrids, evaluation
       tags:
         project: favorita

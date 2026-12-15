@@ -4,7 +4,7 @@
 resources:
   jobs:
     favorita_bronze:
-      name: favorita-1-bronze-${bundle.target}
+      name: favorita-bronze-${bundle.target}
       description: CSV files in the raw volume -> bronze Delta tables (created on first run, overwritten when the row count changes)
       tags:
         project: favorita
