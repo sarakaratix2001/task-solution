@@ -1,18 +1,20 @@
 # Deep learning job: features, split and preprocessing -> LSTM -> evaluation.
+# Run it after the ml job: evaluate_models compares the LSTM with all other models and chooses the champion.
 # The first three tasks use the tables of the ml job. They only build them if they do not exist or if there is new data.
+# reconcile_forecasts writes the final forecast again, because the champion can be a different model now.
 #
-#   sales_features   --+-- preprocessing -- train_lstm --+-- evaluate_models
+#   sales_features   --+-- preprocessing -- train_lstm --+-- evaluate_models -- reconcile_forecasts
 #   train_test_split --+                                 +-- explain_lstm
 resources:
   experiments:
     lstm_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-lstm
+      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-lstm
       permissions:
         - {level: CAN_READ, group_name: users}
 
   jobs:
     favorita_dl:
-      name: favorita-dl-${bundle.target}
+      name: favorita-6-dl-${bundle.target}
       description: Training, evaluation and explanation of the LSTM
       tags:
         project: favorita
@@ -39,13 +41,13 @@ resources:
         - {name: job_id,        default: "{{job.id}}"}
         - {name: job_run_id,    default: "{{job.run_id}}"}
 
-      # Packages of all tasks. Installed from requirements.txt before a notebook starts
+      # Packages of all tasks. Installed from requirements-lstm.txt before a notebook starts
       environments:
         - environment_key: packages
           spec:
             environment_version: "5"
             dependencies:
-              - "-r ${workspace.file_path}/requirements.txt"
+              - "-r ${workspace.file_path}/requirements-lstm.txt"
 
       tasks:
         - task_key: sales_features
@@ -105,6 +107,18 @@ resources:
               task_run_id: "{{task.run_id}}"
               table: "${var.model_scores_table}"
 
+        - task_key: reconcile_forecasts
+          environment_key: packages
+          depends_on:
+            - {task_key: evaluate_models}
+          notebook_task:
+            notebook_path: ../notebooks/ml/reconcile_forecasts.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_forecast_table}"
+              totals_table: "${var.sales_forecast_totals_table}"
+
         - task_key: explain_lstm
           environment_key: packages
           depends_on:
@@ -122,6 +136,7 @@ resources:
             - {task_key: preprocessing}
             - {task_key: train_lstm}
             - {task_key: evaluate_models}
+            - {task_key: reconcile_forecasts}
             - {task_key: explain_lstm}
           notebook_task:
             notebook_path: ../notebooks/job_logs.ipynb

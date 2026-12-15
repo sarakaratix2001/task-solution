@@ -1,4 +1,5 @@
-# Packages of the notebooks. The jobs install them (see "environments" in resources/).
+# Packages of the EDA and ML notebooks. The jobs install them (see "environments" in resources/).
+# The LSTM has its own list: requirements-lstm.txt
 # The versions are fixed, so a first run gets the same packages as every other run.
 # On your own computer: pip install -r requirements.txt
 # pandas, numpy, matplotlib, mlflow and pyspark are already part of Databricks.

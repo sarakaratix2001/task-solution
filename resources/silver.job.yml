@@ -4,7 +4,7 @@
 resources:
   jobs:
     favorita_silver:
-      name: favorita-silver-${bundle.target}
+      name: favorita-2-silver-${bundle.target}
       description: Bronze Delta tables -> typed silver Delta tables without duplicates (rewritten only when bronze changed)
       tags:
         project: favorita

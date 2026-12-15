@@ -1,7 +1,7 @@
 # CD with Databricks Asset Bundles - no stored password:
 # the Databricks CLI exchanges GitHub's OIDC token for an Entra ID token itself.
 #   push to any branch except main -> deploy to DEV
-#   Actions -> Deploy -> Run workflow (choose branch, optionally run the job)
+#   Actions -> Deploy -> Run workflow (choose branch, for example main) -> deploy to DEV
 #   tag v*                         -> deploy to PROD after approval
 name: Deploy
 
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       run_job:
-        description: "Also run the job after deploying to dev"
+        description: "Also run the EDA job after deploying to dev"
         type: boolean
         default: false
 
@@ -44,7 +44,7 @@ jobs:
         run: databricks bundle validate -t dev
       - name: Deploy to dev
         run: databricks bundle deploy -t dev
-      - name: Run the job
+      - name: Run the EDA job
         if: inputs.run_job == true
         run: databricks bundle run favorita_eda -t dev
       - name: Summary
