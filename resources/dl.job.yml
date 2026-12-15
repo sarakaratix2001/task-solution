@@ -12,7 +12,7 @@ resources:
 
   jobs:
     favorita_dl:
-      name: favorita-6-dl-${bundle.target}
+      name: favorita-dl-${bundle.target}
       description: Training, evaluation and explanation of the LSTM
       tags:
         project: favorita
