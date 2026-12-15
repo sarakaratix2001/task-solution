@@ -8,7 +8,7 @@ resources:
   jobs:
     favorita_eda:
       name: favorita-4-eda-${bundle.target}
-      description: Exploratory data analysis of the gold table (training period only), logged to MLflow
+      description: Exploratory data analysis of the raw tables and the gold table (training period only), logged to MLflow
       tags:
         project: favorita
         layer: ml
@@ -18,6 +18,8 @@ resources:
       # Job parameters reach the notebook as widgets (read with utils.get_param)
       parameters:
         - {name: catalog,       default: "${var.catalog}"}
+        - name: raw_tables
+          default: "${var.catalog}.${var.bronze_schema}.${var.bronze_train_table},${var.catalog}.${var.bronze_schema}.${var.bronze_stores_table},${var.catalog}.${var.bronze_schema}.${var.bronze_oil_table},${var.catalog}.${var.bronze_schema}.${var.bronze_holidays_table},${var.catalog}.${var.bronze_schema}.${var.bronze_transactions_table}"
         - {name: gold_table,    default: "${var.catalog}.${var.gold_schema}.${var.ml_sales_forecast_table}"}
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
         - {name: train_end,     default: "${var.train_end}"}
