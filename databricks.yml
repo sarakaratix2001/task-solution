@@ -155,6 +155,7 @@ targets:
     resources:
       jobs:
         favorita_eda:
+          tags: {prod: favorita_github_actions}     # in dev, Databricks adds the tag dev by itself
           permissions:      # they can also start the EDA with Run now
             - level: CAN_MANAGE_RUN
               group_name: users
