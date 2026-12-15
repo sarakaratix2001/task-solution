@@ -74,6 +74,11 @@ def create_split():
     source_start = df.agg(F.min("date").alias("start")).first()["start"]
     if str(source_start)[:10] != "2013-01-01":
         raise ValueError("the source history must start on 2013-01-01")
+    # the EDA checks this too, but it is a separate job. So the training does not depend on it
+    if df.filter("sales IS NULL OR sales < 0").count() > 0:
+        raise ValueError("the gold table has empty or negative sales")
+    if df.select("store_nbr", "family", "date").distinct().count() != df.count():
+        raise ValueError("the gold table has more than one row per store, family and day")
     train_start = required_param("train_start")
     train_end = required_param("train_end")
     if (train_start, train_end) != ("2013-01-01", "2017-07-30"):
