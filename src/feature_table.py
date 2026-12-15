@@ -68,15 +68,30 @@ def create_features():
 
 
 def create_split():
-    """Build and save the split table. Always written, because train_start and train_end can change without new data.
-    train_end = "latest": the last 16 days of the data are the test period, so the dates move with new data."""
+    """Build the fixed Kaggle-aligned 16-day holdout split and always save it."""
     gold_table = gold_name("gold_table")
     df = spark.table(gold_table).select("store_nbr", "family", "date", "sales")
+    source_start = df.agg(F.min("date").alias("start")).first()["start"]
+    if str(source_start)[:10] != "2013-01-01":
+        raise ValueError("the source history must start on 2013-01-01")
+    train_start = required_param("train_start")
     train_end = required_param("train_end")
-    if train_end == "latest":
-        train_end = str(df.selectExpr("date_sub(max(date), 16)").first()[0])
+    if (train_start, train_end) != ("2013-01-01", "2017-07-30"):
+        raise ValueError("this experiment requires train_start=2013-01-01 and train_end=2017-07-30")
     print("training until", train_end)
-    df = split_by_date(df, required_param("train_start"), train_end)
+    df = split_by_date(df, train_start, train_end)
+    test_dates = (df.filter(F.col("split") == "test")
+                  .agg(F.min("date").alias("start"), F.max("date").alias("end"),
+                       F.countDistinct("date").alias("days"))
+                  .first())
+    if (str(test_dates["start"])[:10], str(test_dates["end"])[:10], test_dates["days"]) != ("2017-07-31", "2017-08-15", 16):
+        raise ValueError("the holdout must be exactly 2017-07-31 through 2017-08-15 (16 days)")
+    expected_series = df.select("store_nbr", "family").distinct().count()
+    daily_coverage = (df.filter(F.col("split") == "test").groupBy("date")
+                     .agg(F.countDistinct(F.struct("store_nbr", "family")).alias("series"))
+                     .collect())
+    if len(daily_coverage) != 16 or any(row["series"] != expected_series for row in daily_coverage):
+        raise ValueError("every holdout date must contain every store-family series")
     return load_table(df, [gold_table], gold_name("split_table"), always=True)
 
 

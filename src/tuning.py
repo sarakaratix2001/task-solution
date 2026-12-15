@@ -7,7 +7,7 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.model_selection import GridSearchCV, cross_validate, learning_curve, validation_curve
 
-from base_model import rmsle
+from base_model import rmsle, sold_series, zero_if_never_sold
 from plots import curve_chart, tuning_plots
 from settings import KEYS
 
@@ -144,6 +144,7 @@ def forecast_folds(model, history, X, y, folds, base=0):
         log_forecast = pd.Series(clone(model).fit(X.loc[train_rows], y[train_rows]).predict(X.loc[forecast_rows]), forecast_rows)
         part = history.loc[forecast_rows, KEYS + ["sales"]].copy()
         part["forecast"] = np.expm1(log_forecast + base).clip(lower=0)
+        part["forecast"] = zero_if_never_sold(part["forecast"], part, sold_series(history.loc[train_rows]))
         part["split"] = "history"
         forecasts.append(part)
     return forecasts

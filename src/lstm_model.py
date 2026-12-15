@@ -87,6 +87,10 @@ class SalesData:
         future = self.rows(windows, 0, HORIZON)
         return self.sales[future], self.known[future]
 
+    def sold_before(self):
+        """1 for series with at least one sale before the first forecast day, 0 for the others: they get the forecast 0."""
+        return (self.sales[:, :self.first_forecast_day] > 0).any(dim=1).cpu().numpy().astype(float)
+
     def all_series(self, first_day):
         """One window per series."""
         return torch.cartesian_prod(torch.arange(len(self.series)), torch.tensor([first_day]))
@@ -140,9 +144,10 @@ def evaluate(network, data, windows, batch_size=4096):
     return float(np.sqrt(squared_error / count)), absolute_error / total_sales * 100
 
 
-def train_epochs(network, data, step, epochs, unseen="validation", learning_rate=0.002, batch_size=1024):
+def train_epochs(network, data, step, epochs, validate=True, learning_rate=0.002, batch_size=1024):
     """Train and give back (epoch, errors, forecast) after every epoch.
-    errors: RMSLE and WAPE on the training days and on the 16 unseen days. unseen: their name, "validation" or "test"
+    errors: RMSLE and WAPE on the training days and on the 16 validation days
+    validate: False for the final model. The 16 days after its training days are the test period, and that is scored only once, at the end
     step: days between two training windows of the same series.
     The training error is measured like the validation error and like in the other models: after the epoch, on all training days,
     every day once (windows that do not overlap)."""
@@ -163,9 +168,11 @@ def train_epochs(network, data, step, epochs, unseen="validation", learning_rate
         schedule.step()
 
         train, train_wape = evaluate(network, data, all_days)
-        forecast = predict_window(network, data)
-        errors = {"train": train, unseen: rmsle(forecast["sales"], forecast["forecast"]),
-                  "train_wape": train_wape, f"{unseen}_wape": wape(forecast["sales"], forecast["forecast"])}
+        errors, forecast = {"train": train, "train_wape": train_wape}, None
+        if validate:
+            forecast = predict_window(network, data)
+            errors["validation"] = rmsle(forecast["sales"], forecast["forecast"])
+            errors["validation_wape"] = wape(forecast["sales"], forecast["forecast"])
         yield epoch, errors, forecast
 
 
@@ -182,6 +189,7 @@ def predict_window(network, data):
     table["date"] = np.tile(data.dates[first_day:first_day + HORIZON], len(data.series))
     table["sales"] = np.expm1(target.flatten().astype(float))
     table["forecast"] = np.maximum(np.expm1(forecast.flatten().astype(float)), 0)      # never negative
+    table["forecast"] *= np.repeat(data.sold_before(), HORIZON)                        # never sold = 0
     return table[known.flatten()].reset_index(drop=True)
 
 
@@ -192,6 +200,7 @@ class LSTMForecaster(BaseEstimator):
     def __init__(self, network, data, features):
         self.network = network.cpu().eval()
         self.series = data.series
+        self.sold = data.sold_before()
         self.preprocessing = data.preprocessing
         self.past = [x.cpu() for x in data.batch(data.all_series(data.first_forecast_day))[:3]]
         self.features = features.assign(date=pd.to_datetime(features["date"])).reset_index(drop=True)
@@ -212,7 +221,7 @@ class LSTMForecaster(BaseEstimator):
         future_labels[rows, days] = torch.tensor(labels.to_numpy())
         with torch.no_grad():
             forecast = self.network(*self.past, future_numbers, future_labels).numpy()
-        df["forecast"] = np.maximum(np.expm1(forecast[rows, days].astype(float)), 0)
+        df["forecast"] = np.maximum(np.expm1(forecast[rows, days].astype(float)), 0) * self.sold[rows]      # never sold = 0
 
         result = raw.merge(df[keys + ["forecast"]], on=keys, how="left")["forecast"]
         if result.isna().any():

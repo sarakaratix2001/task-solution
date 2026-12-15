@@ -32,6 +32,18 @@ def mape(actual, forecast):
     return float((np.abs(forecast - actual)[sold] / actual[sold]).mean() * 100)
 
 
+def sold_series(past):
+    """Stores and families with at least one sale in the past days. past: only days before the forecast, never the test days"""
+    sold = past.loc[past["sales"] > 0, SERIES].drop_duplicates()
+    return set(zip(sold["store_nbr"], sold["family"]))
+
+
+def zero_if_never_sold(forecast, rows, sold):
+    """Forecast 0 for series that never sold anything before the forecast days. sold: result of sold_series"""
+    has_sold = [series in sold for series in zip(rows["store_nbr"], rows["family"])]
+    return np.where(has_sold, forecast, 0)
+
+
 def time_series_folds(dates, n_folds=4, horizon=16):
     """Expanding windows as (train rows, validation rows), oldest fold first.
     Split by date and not by row, because every date has one row per series."""

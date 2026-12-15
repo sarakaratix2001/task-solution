@@ -27,7 +27,7 @@ resources:
         - {name: source_schema, default: "${var.gold_schema}"}
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
         - {name: train_start,   default: "${var.train_start}"}
-        - {name: train_end,     default: "${var.train_end}"}   # or latest: the last 16 days are the test period
+        - {name: train_end,     default: "${var.train_end}"}
         - {name: gold_table,    default: "${var.ml_sales_forecast_table}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
