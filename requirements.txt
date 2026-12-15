@@ -1,0 +1,10 @@
+# Packages of the notebooks. The jobs install them (see "environments" in resources/).
+# The versions are fixed, so a first run gets the same packages as every other run.
+# On your own computer: pip install -r requirements.txt
+# pandas, numpy, matplotlib, mlflow and pyspark are already part of Databricks.
+scikit-learn==1.6.1
+xgboost==3.4.1
+hyperopt==0.3.0
+setuptools==80.10.2   # hyperopt does not work with versions from 81
+statsmodels==0.15.0
+lime==0.2.0.1

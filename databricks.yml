@@ -1,12 +1,13 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, volumes, secret scopes) comes from infra/terraform.
 bundle:
-  name: favorita-gold
+  name: favorita-ml
 
 sync:
   include:
     - src/**
     - notebooks/**
+    - requirements.txt
   exclude:
     - data/**
     - infra/**
@@ -63,6 +64,43 @@ variables:
   # Gold table name (in ${var.gold_schema})
   ml_sales_forecast_table:
     default: gold_ml_sales_forecast
+  sales_features_table:
+    default: gold_sales_features
+  sales_split_table:
+    default: gold_sales_split
+  sales_prepared_table:
+    default: gold_sales_prepared
+  forecast_baseline_table:
+    default: gold_forecast_baseline
+  forecast_base_table:
+    default: gold_forecast_base
+  forecast_xgboost_table:
+    default: gold_forecast_xgboost
+  forecast_hybrid_residual_table:
+    default: gold_forecast_hybrid_residual
+  forecast_hybrid_feature_table:
+    default: gold_forecast_hybrid_feature
+  model_scores_table:
+    default: gold_model_scores
+  figures_volume:
+    description: Volume in the gold schema where the jobs save all charts as PNG
+    default: figures
+  sales_forecast_table:
+    default: gold_sales_forecast
+  sales_forecast_totals_table:
+    default: gold_sales_forecast_totals
+  sales_model:
+    description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature and champion
+    default: favorita_sales_forecast
+  preprocessing_model:
+    description: Registered preprocessing, used by XGBoost and the hybrids; alias current
+    default: favorita_preprocessing
+  train_start:
+    description: First day of the training period
+    default: "2013-01-01"
+  train_end:
+    description: Last pre-test day; fixed at 2017-07-30 for the 16-day holdout
+    default: "2017-07-30"
 
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform
@@ -79,6 +117,9 @@ targets:
     variables:
       catalog: favorita_dev
       secret_scope: favorita-dev
+    permissions:          # everyone in the workspace can look at the jobs, runs and notebooks
+      - level: CAN_VIEW
+        group_name: users
     
 
   prod:
