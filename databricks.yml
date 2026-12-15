@@ -121,6 +121,7 @@ variables:
   secret_scope:
     description: Key Vault-backed secret scope created by Terraform
   schedule_pause_status:
+    description: UNPAUSED starts bronze, silver and gold every morning. The data is fixed, so this is off
     default: PAUSED
   run_as_sp:
     description: Application ID of the GitHub Actions identity (set by CI for prod)
@@ -128,26 +129,21 @@ variables:
 
 targets:
   dev:
-    mode: development          
+    mode: development
     default: true
     variables:
       catalog: favorita_dev
       secret_scope: favorita-dev
-    permissions:          # everyone in the workspace can look at the jobs, runs and notebooks
-      - level: CAN_VIEW
-        group_name: users
-    
 
   prod:
     mode: production
-    workspace:
-      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
+    workspace:              # not in /Workspace/Shared, because every user can change files there
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/prod
     variables:
       catalog: favorita_prod
       secret_scope: favorita-prod
-      schedule_pause_status: UNPAUSED
     run_as:
       service_principal_name: ${var.run_as_sp}
-    permissions:
+    permissions:            # users of the workspace can look at jobs, runs, notebooks and experiments, but not change them
       - level: CAN_VIEW
         group_name: users

@@ -89,15 +89,16 @@ resource "databricks_volume" "checkpoints" {
   volume_type  = "MANAGED"
 }
 
+data "databricks_current_user" "me" {}
+
 resource "databricks_grants" "catalog" {
   for_each = local.envs
   catalog  = databricks_catalog.env[each.key].name
 
-  # people: full use of dev, read-only in prod
+  # prod: every user can read tables, charts and models. All other catalogs: only you
   grant {
-    principal = "account users"
-    privileges = each.key == "prod" ? ["USE_CATALOG", "USE_SCHEMA", "SELECT", "READ_VOLUME"] : [
-    "USE_CATALOG", "USE_SCHEMA", "SELECT", "MODIFY", "CREATE_TABLE", "READ_VOLUME", "WRITE_VOLUME"]
+    principal  = each.key == "prod" ? "account users" : data.databricks_current_user.me.user_name
+    privileges = each.key == "prod" ? ["USE_CATALOG", "USE_SCHEMA", "SELECT", "READ_VOLUME", "EXECUTE"] : ["ALL_PRIVILEGES"]
   }
 
   # GitHub Actions identity: deploys and runs the jobs

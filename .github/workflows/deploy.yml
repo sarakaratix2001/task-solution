@@ -2,7 +2,7 @@
 # the Databricks CLI exchanges GitHub's OIDC token for an Entra ID token itself.
 #   push to any branch except main -> deploy to DEV
 #   Actions -> Deploy -> Run workflow (choose branch, for example main) -> deploy to DEV
-#   tag v*                         -> deploy to PROD after approval
+#   tag v*                         -> deploy to PROD (waits for approval only if the environment prod has reviewers)
 name: Deploy
 
 on:

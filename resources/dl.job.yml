@@ -9,8 +9,6 @@ resources:
   experiments:
     lstm_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-lstm
-      permissions:
-        - {level: CAN_READ, group_name: users}
 
   jobs:
     favorita_dl:

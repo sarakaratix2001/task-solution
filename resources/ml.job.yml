@@ -15,28 +15,16 @@ resources:
   experiments:
     baseline_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-baseline
-      permissions:
-        - {level: CAN_READ, group_name: users}
     base_model_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-base-model
-      permissions:
-        - {level: CAN_READ, group_name: users}
     preprocessing_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-preprocessing
-      permissions:
-        - {level: CAN_READ, group_name: users}
     xgboost_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-xgboost
-      permissions:
-        - {level: CAN_READ, group_name: users}
     hybrid_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-hybrid
-      permissions:
-        - {level: CAN_READ, group_name: users}
     evaluation_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-evaluation
-      permissions:
-        - {level: CAN_READ, group_name: users}
 
   jobs:
     favorita_ml:
