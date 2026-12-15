@@ -5,11 +5,14 @@ import mlflow
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
+from sklearn.metrics import root_mean_squared_error
 from sklearn.model_selection import GridSearchCV, cross_validate, learning_curve, validation_curve
 
 from base_model import rmsle, sold_series, zero_if_never_sold
-from plots import curve_chart, tuning_plots
+from plots import bar_chart, curve_chart, tuning_plots
+from registry import data_params, save_model
 from settings import KEYS
+from utils import spark
 
 SCORING = "neg_root_mean_squared_error"       # sklearn maximises scores, so the error is negative
 
@@ -75,17 +78,17 @@ def hyperopt_search(model, space, X, y, folds, max_evals, random_trials=20):
     return trials, tried[trials["rmsle_mean"].idxmin()], seconds
 
 
-def fold_errors(trial):
-    """Training and validation RMSLE per fold of one trial, as two lists."""
-    train = trial.filter(like="train_fold_").astype(float).tolist()
-    validation = trial.filter(like="rmsle_fold_").astype(float).tolist()
-    return train, validation
+def best_trial(searches, comparison):
+    """Name of the search with the lowest error and the scores of its best trial."""
+    winner = comparison.loc["best mean rmsle"].idxmin()
+    trials = searches[winner][0]
+    return winner, trials.loc[trials["rmsle_mean"].idxmin()]
 
 
 def compare_searches(searches):
     """Compare the searches on the same scores and choose the best one.
     searches: dictionary with name -> (trials, best settings, seconds), as returned by the two functions above.
-    Returns (table, name of the best search, best settings, scores of the best trial)."""
+    Returns (table, best settings)."""
     columns = {}
     for name, (trials, _, seconds) in searches.items():
         best = trials.loc[trials["rmsle_mean"].idxmin()]
@@ -100,10 +103,10 @@ def compare_searches(searches):
     table = pd.DataFrame(columns)
     print(table.round(4).to_string())
 
-    winner = table.loc["best mean rmsle"].idxmin()
-    trials, best_params, _ = searches[winner]
+    winner, _ = best_trial(searches, table)
+    best_params = searches[winner][1]
     print("best:", winner, best_params)
-    return table, winner, best_params, trials.loc[trials["rmsle_mean"].idxmin()]
+    return table, best_params
 
 
 def log_searches(searches, comparison, params, prefix=""):
@@ -155,3 +158,24 @@ def rmsle_per_fold(fold_forecasts):
     errors = [rmsle(part["sales"], part["forecast"]) for part in fold_forecasts]
     print("RMSLE per fold:", np.round(errors, 4), "- mean", round(np.mean(errors), 4))
     return errors
+
+
+def save_tuned_model(raw_model, alias, history, test, X, y, tables, searches, comparison, validation_folds, settings, importance=None):
+    """Last step of every training notebook with tuning: save the searches and the final model in MLflow and register the model.
+    Returns the test days with the new column forecast.
+    X, y:             what the model was trained on, for the training error
+    tables:           {"feature": table name, ...}, the tables it was trained on
+    validation_folds: RMSLE per fold, from rmsle_per_fold
+    settings:         settings of the final model
+    importance:       importance per feature for a chart, only for XGBoost and the hybrids"""
+    tuning, best = best_trial(searches, comparison)
+    train_folds = best.filter(like="train_fold_").astype(float).tolist()
+    train_error = root_mean_squared_error(y, raw_model.model.predict(X))
+
+    params = data_params(spark, tables, history, test, len(train_folds))
+    log_searches(searches, comparison, params, prefix=f"{alias}_")
+    with mlflow.start_run(run_name=alias):
+        mlflow.log_metric("cv_nll", best["nll_mean"])
+        if importance is not None:
+            bar_chart(importance.head(15), f"{alias}: 15 most important features", "importance", fmt="{:.3f}", horizontal=True)
+        return save_model(raw_model, alias, test, {**params, **settings, "tuning": tuning}, validation_folds, train_folds, train_error)
