@@ -4,7 +4,7 @@ import pandas as pd
 from pyspark.sql import functions as F
 
 from base_model import time_series_folds
-from feature_table import get_features, get_split, table_or_create
+from feature_table import finished_table, get_features, get_split
 from features import FEATURES, build_pipeline, prepare
 from registry import delta_version, load_registered, register
 from settings import KEYS, table_name
@@ -66,13 +66,13 @@ def create_prepared():
 
 
 def get_prepared():
-    """The prepared table. It is built if it does not exist or if the split or the features are newer."""
-    return table_or_create("prepared_table", [table_name("split_table"), table_name("feature_table")], create_prepared)
+    """The prepared table from the preprocessing job."""
+    return finished_table("prepared_table")
 
 
 def load_preprocessing():
     """The fitted preprocessing from the Model Registry, the same for XGBoost, the hybrids and the LSTM. Only for transform."""
-    get_prepared()          # fits and registers it, if that was not done yet for this data
+    get_prepared()          # stops if the preprocessing job did not run yet for this data
     return load_registered("current", "preprocessing_name")
 
 

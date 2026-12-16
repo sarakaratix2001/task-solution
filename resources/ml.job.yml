@@ -1,15 +1,11 @@
-# ML job: gold table -> features and split -> preprocessing -> training -> evaluation -> reconciliation.
-# The preprocessing runs once, XGBoost and both hybrids read its table.
-# The hybrids also wait for the base model, because they learn from its forecasts.
-# reconcile_forecasts runs after evaluate_models, because it needs the forecasts of the champion.
+# ML job: trains the baseline, the base model, XGBoost and both hybrids.
+# It needs the tables of the preprocessing job. It can run at the same time as the dl job, the evaluation job compares all models later.
+# The hybrids wait for the base model, because they learn from its forecasts.
 #
-#   sales_features   --+-- train_baseline -------------------------------------+
-#   train_test_split --+-- train_base_model --+                                |
-#                      |                      +-- train_hybrid_residual -------+
-#                      |                      +-- train_hybrid_feature --------+
-#                      +-- preprocessing -----+                                |
-#                                             +-- train_xgboost ---------------+-- evaluate_models -- reconcile_forecasts
-#                                                                              +-- feature_importance
+#   train_baseline
+#   train_xgboost ---------------------------------+-- feature_importance
+#   train_base_model --+-- train_hybrid_residual --+
+#                      +-- train_hybrid_feature ---+
 resources:
   # one MLflow experiment per model family
   experiments:
@@ -17,19 +13,15 @@ resources:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-baseline
     base_model_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-base-model
-    preprocessing_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-preprocessing
     xgboost_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-xgboost
     hybrid_experiment:
       name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-hybrid
-    evaluation_experiment:
-      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-evaluation
 
   jobs:
     favorita_ml:
       name: favorita-ml-${bundle.target}
-      description: Features, train-test split, training of baseline, base model, XGBoost and hybrids, evaluation
+      description: Training of the baseline, the base model, XGBoost and both hybrids, feature importance
       tags:
         project: favorita
         layer: ml
@@ -42,15 +34,12 @@ resources:
         - {name: catalog,       default: "${var.catalog}"}
         - {name: schema,        default: "${var.results_schema}"}     # for the job_log, all other names contain their schema
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
-        - {name: train_start,   default: "${var.train_start}"}
-        - {name: train_end,     default: "${var.train_end}"}
         - {name: gold_table,    default: "${var.gold_schema}.${var.ml_sales_forecast_table}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
         - {name: prepared_table, default: "${var.sales_prepared_table}"}
         - {name: preprocessing_name, default: "${var.preprocessing_model}"}
         - {name: model_name,    default: "${var.sales_model}"}
-        - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
         - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.results_figures}/ml"}
         - {name: job_id,        default: "{{job.id}}"}
         - {name: job_run_id,    default: "{{job.run_id}}"}
@@ -64,45 +53,8 @@ resources:
               - "-r ${workspace.file_path}/requirements.txt"
 
       tasks:
-        - task_key: sales_features
-          environment_key: packages
-          notebook_task:
-            notebook_path: ../notebooks/ml/sales_features.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_features_table}"
-              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
-
-        - task_key: train_test_split
-          environment_key: packages
-          notebook_task:
-            notebook_path: ../notebooks/ml/train_test_split.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_split_table}"
-              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
-
-        - task_key: preprocessing
-          environment_key: packages
-          depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
-          notebook_task:
-            notebook_path: ../notebooks/ml/preprocessing.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_prepared_table}"
-              source_table: "${var.sales_features_table},${var.sales_split_table}"
-              experiment_id: "${resources.experiments.preprocessing_experiment.id}"
-
         - task_key: train_baseline
           environment_key: packages
-          depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
           notebook_task:
             notebook_path: ../notebooks/ml/train_baseline.ipynb
             base_parameters:
@@ -113,9 +65,6 @@ resources:
 
         - task_key: train_base_model
           environment_key: packages
-          depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
           notebook_task:
             notebook_path: ../notebooks/ml/train_base_model.ipynb
             base_parameters:
@@ -126,8 +75,6 @@ resources:
 
         - task_key: train_xgboost
           environment_key: packages
-          depends_on:
-            - {task_key: preprocessing}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
             base_parameters:
@@ -140,7 +87,6 @@ resources:
         - task_key: train_hybrid_residual
           environment_key: packages
           depends_on:
-            - {task_key: preprocessing}
             - {task_key: train_base_model}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
@@ -155,7 +101,6 @@ resources:
         - task_key: train_hybrid_feature
           environment_key: packages
           depends_on:
-            - {task_key: preprocessing}
             - {task_key: train_base_model}
           notebook_task:
             notebook_path: ../notebooks/ml/train_xgboost.ipynb
@@ -166,34 +111,6 @@ resources:
               base_table: "${var.forecast_base_table}"
               experiment_id: "${resources.experiments.hybrid_experiment.id}"
               model_type: hybrid_feature
-
-        - task_key: evaluate_models
-          environment_key: packages
-          depends_on:
-            - {task_key: train_baseline}
-            - {task_key: train_xgboost}
-            - {task_key: train_hybrid_residual}
-            - {task_key: train_hybrid_feature}
-          notebook_task:
-            notebook_path: ../notebooks/ml/evaluate_models.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.model_scores_table}"
-              experiment_id: "${resources.experiments.evaluation_experiment.id}"
-
-        - task_key: reconcile_forecasts
-          environment_key: packages
-          depends_on:
-            - {task_key: evaluate_models}
-          notebook_task:
-            notebook_path: ../notebooks/ml/reconcile_forecasts.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_forecast_table}"
-              totals_table: "${var.sales_forecast_totals_table}"
-              experiment_id: "${resources.experiments.evaluation_experiment.id}"
 
         - task_key: feature_importance
           environment_key: packages
@@ -212,16 +129,11 @@ resources:
           environment_key: packages
           run_if: ALL_DONE          # runs even when a task failed
           depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
-            - {task_key: preprocessing}
             - {task_key: train_baseline}
             - {task_key: train_base_model}
             - {task_key: train_xgboost}
             - {task_key: train_hybrid_residual}
             - {task_key: train_hybrid_feature}
-            - {task_key: evaluate_models}
-            - {task_key: reconcile_forecasts}
             - {task_key: feature_importance}
           notebook_task:
             notebook_path: ../notebooks/job_logs.ipynb

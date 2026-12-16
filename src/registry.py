@@ -2,6 +2,7 @@
 import mlflow
 import numpy as np
 import pandas as pd
+from mlflow.exceptions import MlflowException
 from mlflow.models import infer_signature
 
 import base_model
@@ -9,6 +10,7 @@ import features
 import forecaster
 from base_model import RAW_COLUMNS, mae, mape, rmsle, wape
 from settings import table_name
+from utils import spark
 
 CODE_FILES = [base_model.__file__, features.__file__, forecaster.__file__]      # saved with every model, it needs them to load
 
@@ -33,6 +35,27 @@ def register(model, example, model_name, alias, tags, code_files, predict_fn="pr
 def load_registered(alias, name="model_name"):
     """Load the version with this alias, for example "xgboost". name: job parameter with the name of the registered model"""
     return mlflow.sklearn.load_model(f"models:/{table_name(name)}@{alias}")
+
+
+def registered_versions(models):
+    """The registered version of every model, {alias: version}. Stops if the training of a model is not finished yet."""
+    client = mlflow.MlflowClient()
+    versions, missing = {}, []
+    for model in models:
+        try:
+            version = client.get_model_version_by_alias(table_name("model_name"), model)
+        except MlflowException as error:
+            if "DOES_NOT_EXIST" not in str(error) and "NOT_FOUND" not in str(error):
+                raise
+            missing.append(model)
+            continue
+        if spark.catalog.tableExists(version.tags["forecast_table"]):
+            versions[model] = version
+        else:
+            missing.append(model)
+    if missing:
+        raise ValueError(f"not trained yet: {', '.join(missing)} - wait until the ml job and the dl job are green, then start this job again")
+    return versions
 
 
 def delta_version(spark, table):

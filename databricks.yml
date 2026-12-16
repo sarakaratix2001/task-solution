@@ -1,6 +1,7 @@
 # Databricks Asset Bundle - the workloads (jobs + code).
 # The platform (workspace, catalogs, schemas, volumes, secret scopes) comes from infra/terraform.
-# Order of the jobs: 1 bronze, 2 silver, 3 gold, 5 ml, 6 dl. Job 4 is the EDA, it is on the branch eda.
+# Order of the jobs: 1 bronze, 2 silver, 3 gold, 5 preprocessing, 6 ml and dl (can run at the same time), 7 evaluation.
+# Job 4 is the EDA, it is on the branch eda.
 bundle:
   name: favorita-forecasting
 
@@ -79,7 +80,7 @@ variables:
 
   # Results, with the schema in front (created by Terraform)
   results_schema:
-    description: Schema where the ml and dl jobs also write their job_log
+    description: Schema where the preprocessing, ml, dl and evaluation jobs also write their job_log
     default: results
   forecast_baseline_table:
     default: results.forecast_baseline
@@ -98,10 +99,10 @@ variables:
   sales_forecast_totals_table:
     default: results.sales_forecast_totals
   sales_model:
-    description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and champion
+    description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and best_model
     default: results.favorita_sales_forecast
   results_figures:
-    description: Schema and volume where the ml and dl jobs save their charts as PNG
+    description: Schema and volume where the preprocessing, ml, dl and evaluation jobs save their charts as PNG
     default: results/figures
 
   # Evaluation, with the schema in front (created by Terraform)
@@ -153,5 +154,7 @@ targets:
               group_name: users
         favorita_silver: *prod_job
         favorita_gold: *prod_job
+        favorita_preprocessing: *prod_job
         favorita_ml: *prod_job
         favorita_dl: *prod_job
+        favorita_evaluation: *prod_job

@@ -1,0 +1,91 @@
+# Preprocessing job: gold table -> features and train-test split -> prepared table.
+# All models use these three tables. Only this job builds them, so the ml and the dl job can run at the same time.
+#
+#   sales_features   --+-- preprocessing
+#   train_test_split --+
+resources:
+  experiments:
+    preprocessing_experiment:
+      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-preprocessing
+
+  jobs:
+    favorita_preprocessing:
+      name: favorita-preprocessing-${bundle.target}
+      description: Features, train-test split and the prepared table for all models
+      tags:
+        project: favorita
+        layer: preprocessing
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+
+      # Job parameters reach every notebook as widgets (read with utils.get_param)
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.results_schema}"}     # for the job_log, all other names contain their schema
+        - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
+        - {name: train_start,   default: "${var.train_start}"}
+        - {name: train_end,     default: "${var.train_end}"}
+        - {name: gold_table,    default: "${var.gold_schema}.${var.ml_sales_forecast_table}"}
+        - {name: feature_table, default: "${var.sales_features_table}"}
+        - {name: split_table,   default: "${var.sales_split_table}"}
+        - {name: prepared_table, default: "${var.sales_prepared_table}"}
+        - {name: preprocessing_name, default: "${var.preprocessing_model}"}
+        - {name: force,         default: "false"}   # true: rewrite even if the sources did not change
+        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.results_figures}"}
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      # Packages of all tasks. Installed from requirements.txt before a notebook starts
+      environments:
+        - environment_key: packages
+          spec:
+            environment_version: "5"
+            dependencies:
+              - "-r ${workspace.file_path}/requirements.txt"
+
+      tasks:
+        - task_key: sales_features
+          environment_key: packages
+          notebook_task:
+            notebook_path: ../notebooks/preprocessing/sales_features.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_features_table}"
+              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
+
+        - task_key: train_test_split
+          environment_key: packages
+          notebook_task:
+            notebook_path: ../notebooks/preprocessing/train_test_split.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_split_table}"
+              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
+
+        - task_key: preprocessing
+          environment_key: packages
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+          notebook_task:
+            notebook_path: ../notebooks/preprocessing/preprocessing.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_prepared_table}"
+              source_table: "${var.sales_features_table},${var.sales_split_table}"
+              experiment_id: "${resources.experiments.preprocessing_experiment.id}"
+
+        - task_key: job_logs
+          environment_key: packages
+          run_if: ALL_DONE          # runs even when a task failed
+          depends_on:
+            - {task_key: sales_features}
+            - {task_key: train_test_split}
+            - {task_key: preprocessing}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

@@ -1,10 +1,7 @@
-# Deep learning job: features, split and preprocessing -> LSTM -> evaluation.
-# Run it after the ml job: evaluate_models compares the LSTM with all other models and chooses the champion.
-# The first three tasks use the tables of the ml job. They only build them if they do not exist or if there is new data.
-# reconcile_forecasts writes the final forecast again, because the champion can be a different model now.
+# Deep learning job: trains the LSTM and explains it.
+# It needs the tables of the preprocessing job. It can run at the same time as the ml job, the evaluation job compares all models later.
 #
-#   sales_features   --+-- preprocessing -- train_lstm --+-- evaluate_models -- reconcile_forecasts
-#   train_test_split --+                                 +-- explain_lstm
+#   train_lstm -- explain_lstm
 resources:
   experiments:
     lstm_experiment:
@@ -13,7 +10,7 @@ resources:
   jobs:
     favorita_dl:
       name: favorita-dl-${bundle.target}
-      description: Training, evaluation and explanation of the LSTM
+      description: Training and explanation of the LSTM
       tags:
         project: favorita
         layer: dl
@@ -25,8 +22,6 @@ resources:
         - {name: catalog,       default: "${var.catalog}"}
         - {name: schema,        default: "${var.results_schema}"}     # for the job_log, all other names contain their schema
         - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
-        - {name: train_start,   default: "${var.train_start}"}
-        - {name: train_end,     default: "${var.train_end}"}
         - {name: gold_table,    default: "${var.gold_schema}.${var.ml_sales_forecast_table}"}
         - {name: feature_table, default: "${var.sales_features_table}"}
         - {name: split_table,   default: "${var.sales_split_table}"}
@@ -47,43 +42,8 @@ resources:
               - "-r ${workspace.file_path}/requirements-lstm.txt"
 
       tasks:
-        - task_key: sales_features
-          environment_key: packages
-          notebook_task:
-            notebook_path: ../notebooks/dl/sales_features.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_features_table}"
-              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
-
-        - task_key: train_test_split
-          environment_key: packages
-          notebook_task:
-            notebook_path: ../notebooks/dl/train_test_split.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_split_table}"
-              source_table: "${var.gold_schema}.${var.ml_sales_forecast_table}"
-
-        - task_key: preprocessing
-          environment_key: packages
-          depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
-          notebook_task:
-            notebook_path: ../notebooks/dl/preprocessing.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_prepared_table}"
-              source_table: "${var.sales_features_table},${var.sales_split_table}"
-
         - task_key: train_lstm
           environment_key: packages
-          depends_on:
-            - {task_key: preprocessing}
           max_retries: 0          # a retry would train for hours again
           disable_auto_optimization: true
           notebook_task:
@@ -92,29 +52,6 @@ resources:
               task_key: "{{task.name}}"
               task_run_id: "{{task.run_id}}"
               table: "${var.forecast_lstm_table}"
-
-        - task_key: evaluate_models
-          environment_key: packages
-          depends_on:
-            - {task_key: train_lstm}
-          notebook_task:
-            notebook_path: ../notebooks/dl/evaluate_models.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.model_scores_table}"
-
-        - task_key: reconcile_forecasts
-          environment_key: packages
-          depends_on:
-            - {task_key: evaluate_models}
-          notebook_task:
-            notebook_path: ../notebooks/ml/reconcile_forecasts.ipynb
-            base_parameters:
-              task_key: "{{task.name}}"
-              task_run_id: "{{task.run_id}}"
-              table: "${var.sales_forecast_table}"
-              totals_table: "${var.sales_forecast_totals_table}"
 
         - task_key: explain_lstm
           environment_key: packages
@@ -128,12 +65,7 @@ resources:
           environment_key: packages
           run_if: ALL_DONE
           depends_on:
-            - {task_key: sales_features}
-            - {task_key: train_test_split}
-            - {task_key: preprocessing}
             - {task_key: train_lstm}
-            - {task_key: evaluate_models}
-            - {task_key: reconcile_forecasts}
             - {task_key: explain_lstm}
           notebook_task:
             notebook_path: ../notebooks/job_logs.ipynb

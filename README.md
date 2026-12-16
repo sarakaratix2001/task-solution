@@ -25,21 +25,21 @@ All jobs have already run. Open a job, then the newest run, then a task. You see
 | Load the data | `favorita-bronze-prod`, `favorita-silver-prod` | one task per file |
 | Join the tables, holidays | `favorita-gold-prod` | `gold_sales` |
 | 3.1 Data analysis | `favorita-eda-prod` | `eda` |
-| 3.1 Second check after the preprocessing | `favorita-ml-prod` | `preprocessing` |
-| Features and train-test split | `favorita-ml-prod` | `sales_features`, `train_test_split` |
+| Features and train-test split | `favorita-preprocessing-prod` | `sales_features`, `train_test_split` |
+| 3.1 Second check after the preprocessing | `favorita-preprocessing-prod` | `preprocessing` |
 | 3.2 Baseline | `favorita-ml-prod` | `train_baseline` |
 | 3.2 Time series model | `favorita-ml-prod` | `train_base_model` |
 | 3.2 Regression model and hybrids | `favorita-ml-prod` | `train_xgboost`, `train_hybrid_residual`, `train_hybrid_feature` |
 | 3.3 Grid Search and HyperOpt | `favorita-ml-prod` | `train_base_model`, `train_xgboost` |
-| 3.4 Comparison and error analysis | `favorita-dl-prod` | `evaluate_models` |
+| 3.4 Comparison and error analysis | `favorita-evaluation-prod` | `evaluate_models` |
 | 3.5 Feature importance, SHAP and LIME | `favorita-ml-prod` | `feature_importance` |
-| 3.6 Forecast with the registered model | `favorita-dl-prod` | `evaluate_models`, at the end |
+| 3.6 Forecast with the registered model | `favorita-evaluation-prod` | `evaluate_models`, at the end |
 | Bonus 1: PySpark | `favorita-bronze-prod`, `favorita-silver-prod`, `favorita-gold-prod` | all |
 | Bonus 2: LSTM | `favorita-dl-prod` | `train_lstm`, `explain_lstm` |
 | Bonus 3: Azure and Databricks | no job | folder `infra/terraform` in this repo |
-| Bonus 4: totals that add up | `favorita-dl-prod` | `reconcile_forecasts` |
+| Bonus 4: totals that add up | `favorita-evaluation-prod` | `reconcile_forecasts` |
 
-The DL job uses the same features and the same train-test split as the ML job.
+All models use the same features and the same train-test split. They are built once, by `favorita-preprocessing-prod`.
 
 ## 4. Run the jobs again
 
@@ -51,10 +51,13 @@ This is not needed to see the results. You can start every job that ends with `-
 | 2. `favorita-silver-prod` | 1 to 2 minutes |
 | 3. `favorita-gold-prod` | 1 to 2 minutes |
 | 4. `favorita-eda-prod` | 2 minutes |
-| 5. `favorita-ml-prod` | about 4 hours |
-| 6. `favorita-dl-prod` | about 4 hours |
+| 5. `favorita-preprocessing-prod` | 3 minutes |
+| 6. `favorita-ml-prod` and `favorita-dl-prod` | about 4 hours each |
+| 7. `favorita-evaluation-prod` | 3 minutes |
 
-Please wait until a job has finished before you start the next one. The DL job needs the tables of the ML job, so never run these two at the same time.
+Please wait until a job is green before you start the next one. Only the ML and the DL job can run at the same time. Start the evaluation when both are green.
+
+This also works if all tables were deleted. Only the six CSV files have to be in **Catalog** → `favorita_prod` → `favorita` → **Volumes** → `raw`. If something is missing, the job stops and says what.
 
 ## 5. Tables, models and charts
 
@@ -62,7 +65,7 @@ Please wait until a job has finished before you start the next one. The DL job n
 |---|---|
 | Tables | **Catalog** → `favorita_prod` |
 | Scores of all models | **Catalog** → `favorita_prod` → `evaluation` → `model_scores` |
-| Best model | **Catalog** → `favorita_prod` → `results` → **Models** → `favorita_sales_forecast`, alias `champion` |
+| Best model | **Catalog** → `favorita_prod` → `results` → **Models** → `favorita_sales_forecast`, alias `best_model` |
 | Tuning and saved runs | **Experiments** → search for `favorita` |
 | Charts as files | **Catalog** → `favorita_prod` → `eda` or `results` → **Volumes** → `figures` |
 
@@ -72,7 +75,7 @@ The code is on the branch `main`. The data analysis is on the branch `eda`, in `
 
 | Folder | Content |
 |---|---|
-| `notebooks/` | one folder per step: bronze, silver, gold, ml, dl |
+| `notebooks/` | one folder per step: bronze, silver, gold, preprocessing, ml, dl, evaluation |
 | `src/` | functions that several notebooks use. The LSTM is in `MyLSTM.py` |
 | `resources/` | the jobs |
 

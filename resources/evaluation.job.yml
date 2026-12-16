@@ -1,0 +1,74 @@
+# Evaluation job: compares all six models, marks the best one and writes the final forecast.
+# Start it when the ml job and the dl job are green. If a model is missing, evaluate_models stops and says which one.
+#
+#   evaluate_models -- reconcile_forecasts
+resources:
+  experiments:
+    evaluation_experiment:
+      name: /Users/${workspace.current_user.userName}/favorita-${bundle.target}-evaluation
+
+  jobs:
+    favorita_evaluation:
+      name: favorita-evaluation-${bundle.target}
+      description: Comparison of all models, best model and final forecast
+      tags:
+        project: favorita
+        layer: evaluation
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+
+      parameters:
+        - {name: env,           default: "${bundle.target}"}
+        - {name: catalog,       default: "${var.catalog}"}
+        - {name: schema,        default: "${var.results_schema}"}     # for the job_log, all other names contain their schema
+        - {name: oil_table,     default: "${var.catalog}.${var.silver_schema}.${var.oil_table}"}
+        - {name: gold_table,    default: "${var.gold_schema}.${var.ml_sales_forecast_table}"}
+        - {name: feature_table, default: "${var.sales_features_table}"}
+        - {name: split_table,   default: "${var.sales_split_table}"}
+        - {name: model_name,    default: "${var.sales_model}"}
+        - {name: experiment_id, default: "${resources.experiments.evaluation_experiment.id}"}
+        - {name: figures_folder, default: "/Volumes/${var.catalog}/${var.results_figures}/evaluation"}
+        - {name: job_id,        default: "{{job.id}}"}
+        - {name: job_run_id,    default: "{{job.run_id}}"}
+
+      # The list of the LSTM, because the best model can be any of the six
+      environments:
+        - environment_key: packages
+          spec:
+            environment_version: "5"
+            dependencies:
+              - "-r ${workspace.file_path}/requirements-lstm.txt"
+
+      tasks:
+        - task_key: evaluate_models
+          environment_key: packages
+          max_retries: 0          # a missing model is still missing after a retry
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/evaluation/evaluate_models.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.model_scores_table}"
+
+        - task_key: reconcile_forecasts
+          environment_key: packages
+          depends_on:
+            - {task_key: evaluate_models}
+          notebook_task:
+            notebook_path: ../notebooks/evaluation/reconcile_forecasts.ipynb
+            base_parameters:
+              task_key: "{{task.name}}"
+              task_run_id: "{{task.run_id}}"
+              table: "${var.sales_forecast_table}"
+              totals_table: "${var.sales_forecast_totals_table}"
+
+        - task_key: job_logs
+          environment_key: packages
+          run_if: ALL_DONE          # runs even when a task failed
+          depends_on:
+            - {task_key: evaluate_models}
+            - {task_key: reconcile_forecasts}
+          notebook_task:
+            notebook_path: ../notebooks/job_logs.ipynb
+            base_parameters: {task_key: "{{task.name}}", task_run_id: "{{task.run_id}}"}

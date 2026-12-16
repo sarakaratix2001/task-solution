@@ -1,6 +1,6 @@
 """Builds the feature table and the split table from the gold table.
-The notebooks sales_features and train_test_split call these functions. The model notebooks use get_split and get_features: they build
-a table only if it does not exist or if there is new data."""
+Only the job preprocessing builds them. All other notebooks read them with get_split and get_features, so the ml and the dl job
+can run at the same time."""
 from pyspark.sql import Window
 from pyspark.sql import functions as F
 
@@ -106,25 +106,22 @@ def create_split():
     return load_table(df, [gold_table], table_name("split_table"), always=True)
 
 
-def table_or_create(table, sources, create):
-    """Use the table if it exists and is up to date. Build it if it does not exist or if a source has newer data.
-    table: job parameter with the table name. sources: names of the tables it is built from. create: function that builds it"""
+def finished_table(table):
+    """Read a table of the preprocessing job. Stops if it is missing or older than the data, it is never built here.
+    table: job parameter with the table name"""
     name = table_name(table)
     written = last_write(name)
     if written is None:
-        print(name, "does not exist: it is built now")
-        create()
-    elif any(last_write(source) > written for source in sources):
-        print(name, "is older than its sources: it is built again with the new data")
-        create()
-    else:
-        print(name, "is up to date: it is used as it is")
+        raise ValueError(f"{name} does not exist - run the preprocessing job first")
+    for source in [table_name("gold_table"), required_param("oil_table")]:
+        if (last_write(source) or written) > written:
+            raise ValueError(f"{name} is older than {source} - run the preprocessing job again")
     return spark.table(name)
 
 
 def get_split():
-    return table_or_create("split_table", [table_name("gold_table")], create_split)
+    return finished_table("split_table")
 
 
 def get_features():
-    return table_or_create("feature_table", [table_name("gold_table"), required_param("oil_table")], create_features)
+    return finished_table("feature_table")
