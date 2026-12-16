@@ -1,0 +1,27 @@
+# Setup job: the first job in a new Databricks workspace. It creates the schemas and the folder for the CSV files
+# and prints where to upload them. It is only in the target own. In dev and prod these already exist, and
+# the bronze job runs the same notebook as its first task to check them.
+targets:
+  own:
+    resources:
+      jobs:
+        favorita_setup:
+          name: favorita-setup-${bundle.target}
+          description: Start this first. Creates the schemas and the folder for the CSV files
+          tags:
+            project: favorita
+            layer: setup
+          max_concurrent_runs: 1
+          timeout_seconds: 1800
+
+          parameters:
+            - {name: catalog,    default: "${var.catalog}"}
+            - {name: raw_schema, default: "${var.raw_schema}"}
+
+          tasks:
+            - task_key: setup
+              notebook_task:
+                notebook_path: ../notebooks/setup.ipynb
+                base_parameters:
+                  schemas: "${var.all_schemas}"
+                  files_required: "false"     # the files are uploaded after this job

@@ -43,6 +43,9 @@ variables:
     default: results
   evaluation_schema:
     default: evaluation
+  all_schemas:
+    description: The schemas that notebooks/setup.ipynb creates if they are missing
+    default: ${var.bronze_schema},${var.silver_schema},${var.gold_schema},${var.eda_schema},${var.preprocessing_schema},${var.results_schema},${var.evaluation_schema}
 
   # Bronze table names (all in ${var.bronze_schema})
   bronze_train_table:
@@ -142,6 +145,7 @@ targets:
   # To run the project in another Databricks: databricks bundle deploy -t own --var="catalog=<a catalog you already have>"
   # No catalog is set here on purpose, so the deploy stops without one. The schemas start with favorita_,
   # so they do not mix with schemas that are already in that catalog.
+  # Then start favorita-setup-own, upload the CSV files to the folder it prints, and start the other jobs, bronze first.
   own:
     mode: development
     variables:

@@ -31,7 +31,7 @@ resources:
           notebook_task:
             notebook_path: ../notebooks/setup.ipynb
             base_parameters:
-              schemas: "${var.bronze_schema},${var.silver_schema},${var.gold_schema},${var.eda_schema},${var.preprocessing_schema},${var.results_schema},${var.evaluation_schema}"
+              schemas: "${var.all_schemas}"
 
         - task_key: bronze_train
           depends_on:
