@@ -34,6 +34,15 @@ variables:
   raw_schema:
     description: Schema holding the raw volume with the source CSVs
     default: favorita
+  eda_schema:
+    default: eda
+  preprocessing_schema:
+    default: preprocessing
+  results_schema:
+    description: Schema where the preprocessing, ml, dl and evaluation jobs also write their job_log
+    default: results
+  evaluation_schema:
+    default: evaluation
 
   # Bronze table names (all in ${var.bronze_schema})
   bronze_train_table:
@@ -69,45 +78,42 @@ variables:
 
   # Preprocessing, with the schema in front (created by Terraform)
   sales_features_table:
-    default: preprocessing.sales_features
+    default: ${var.preprocessing_schema}.sales_features
   sales_split_table:
-    default: preprocessing.sales_split
+    default: ${var.preprocessing_schema}.sales_split
   sales_prepared_table:
-    default: preprocessing.sales_prepared
+    default: ${var.preprocessing_schema}.sales_prepared
   preprocessing_model:
     description: Registered preprocessing, used by XGBoost, the hybrids and the LSTM; alias current
-    default: preprocessing.favorita_preprocessing
+    default: ${var.preprocessing_schema}.favorita_preprocessing
 
   # Results, with the schema in front (created by Terraform)
-  results_schema:
-    description: Schema where the preprocessing, ml, dl and evaluation jobs also write their job_log
-    default: results
   forecast_baseline_table:
-    default: results.forecast_baseline
+    default: ${var.results_schema}.forecast_baseline
   forecast_base_table:
-    default: results.forecast_base
+    default: ${var.results_schema}.forecast_base
   forecast_xgboost_table:
-    default: results.forecast_xgboost
+    default: ${var.results_schema}.forecast_xgboost
   forecast_hybrid_residual_table:
-    default: results.forecast_hybrid_residual
+    default: ${var.results_schema}.forecast_hybrid_residual
   forecast_hybrid_feature_table:
-    default: results.forecast_hybrid_feature
+    default: ${var.results_schema}.forecast_hybrid_feature
   forecast_lstm_table:
-    default: results.forecast_lstm
+    default: ${var.results_schema}.forecast_lstm
   sales_forecast_table:
-    default: results.sales_forecast
+    default: ${var.results_schema}.sales_forecast
   sales_forecast_totals_table:
-    default: results.sales_forecast_totals
+    default: ${var.results_schema}.sales_forecast_totals
   sales_model:
     description: Registered model; aliases baseline, base, xgboost, hybrid_residual, hybrid_feature, lstm and best_model
-    default: results.favorita_sales_forecast
+    default: ${var.results_schema}.favorita_sales_forecast
   results_figures:
     description: Schema and volume where the preprocessing, ml, dl and evaluation jobs save their charts as PNG
-    default: results/figures
+    default: ${var.results_schema}/figures
 
   # Evaluation, with the schema in front (created by Terraform)
   model_scores_table:
-    default: evaluation.model_scores
+    default: ${var.evaluation_schema}.model_scores
 
   train_start:
     description: First day of the training period
@@ -133,10 +139,20 @@ targets:
       catalog: favorita_dev
       secret_scope: favorita-dev
 
-  own:                      # to run the project in another Databricks, see README
+  # To run the project in another Databricks: databricks bundle deploy -t own --var="catalog=<a catalog you already have>"
+  # No catalog is set here on purpose, so the deploy stops without one. The schemas start with favorita_,
+  # so they do not mix with schemas that are already in that catalog.
+  own:
     mode: development
-    variables:              # no catalog here on purpose: the deploy stops until you give one with --var="catalog=..."
+    variables:
       secret_scope: not-used
+      bronze_schema: favorita_bronze
+      silver_schema: favorita_silver
+      gold_schema: favorita_gold
+      eda_schema: favorita_eda
+      preprocessing_schema: favorita_preprocessing
+      results_schema: favorita_results
+      evaluation_schema: favorita_evaluation
 
   prod:
     mode: production

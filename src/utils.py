@@ -80,6 +80,8 @@ def raw_path(catalog: str) -> str:
 # ------------------------------------------------------------------ Unity Catalog setup
 def create_schemas(catalog: str, schemas: list[str], raw_schema: str) -> None:
     """Create the catalog, its schemas and the volume for the CSV files. What already exists stays as it is."""
+    if not catalog.replace("_", "").isalnum():
+        raise ValueError(f"The name of the catalog can only have letters, numbers and _, but it is {catalog}. Use another one")
     if not spark.sql(f"SHOW CATALOGS LIKE '{catalog}'").collect():
         try:
             spark.sql(f"CREATE CATALOG IF NOT EXISTS {catalog}")
