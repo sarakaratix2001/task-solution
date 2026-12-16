@@ -149,7 +149,7 @@ targets:
       secret_scope: favorita-prod
     run_as:
       service_principal_name: ${var.run_as_sp}
-    permissions:            # users of the workspace can look at jobs, runs, notebooks and experiments, but not change them
+    permissions:            # users of the workspace can look at runs, notebooks and experiments, but not change them
       - level: CAN_VIEW
         group_name: users
     resources:

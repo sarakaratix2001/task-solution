@@ -1,4 +1,4 @@
-# Bronze job: one task per CSV file, in parallel -> <catalog>.<schema>.<table>.
+# Bronze job: setup creates the schemas, then one task per CSV file, in parallel -> <catalog>.<schema>.<table>.
 # Table names are variables in databricks.yml; each task passes its table + file pattern.
 # No cluster definitions: tasks run on serverless compute.
 resources:
@@ -27,7 +27,15 @@ resources:
         - {name: job_run_id,   default: "{{job.run_id}}"}
 
       tasks:
+        - task_key: setup           # creates the catalog, the schemas and the volume for the CSV files if they are missing
+          notebook_task:
+            notebook_path: ../notebooks/setup.ipynb
+            base_parameters:
+              schemas: "${var.bronze_schema},${var.silver_schema},${var.gold_schema},eda,preprocessing,${var.results_schema},evaluation"
+
         - task_key: bronze_train
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_train.ipynb
             base_parameters:
@@ -37,6 +45,8 @@ resources:
               files: "train*.csv"
 
         - task_key: bronze_test
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_test.ipynb
             base_parameters:
@@ -46,6 +56,8 @@ resources:
               files: "test*.csv"
 
         - task_key: bronze_stores
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_stores.ipynb
             base_parameters:
@@ -55,6 +67,8 @@ resources:
               files: "stores*.csv"
 
         - task_key: bronze_oil
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_oil.ipynb
             base_parameters:
@@ -64,6 +78,8 @@ resources:
               files: "oil*.csv"
 
         - task_key: bronze_holidays
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_holidays.ipynb
             base_parameters:
@@ -73,6 +89,8 @@ resources:
               files: "holidays_events*.csv"
 
         - task_key: bronze_transactions
+          depends_on:
+            - {task_key: setup}
           notebook_task:
             notebook_path: ../notebooks/bronze/bronze_transactions.ipynb
             base_parameters:

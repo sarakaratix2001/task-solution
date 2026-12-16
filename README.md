@@ -1,113 +1,84 @@
 # Store sales forecast for Corporación Favorita
 
-Daily sales forecast for 54 stores and 33 product families (1,782 series), 16 days ahead.
-Everything runs in Azure Databricks: the CSV files are loaded and joined, then a baseline, a time series model, XGBoost, two hybrids and an LSTM are trained and compared.
+Daily sales forecast for 54 stores and 33 product families, 16 days ahead (31 July to 15 August 2017).
 
-- Training: 1 January 2013 to 30 July 2017
-- Test: 31 July to 15 August 2017
+This page shows how to run the jobs and where to find all results in Databricks. You do not have to install anything.
 
-## What is where
+## 1. Open Databricks
 
-| Folder or file | Content |
+Open the link to the workspace `dbw-favorita` and sign in with the email address that was invited.
+
+## 2. Run the data analysis
+
+1. Click **Jobs & Pipelines** on the left and open `favorita-eda-prod`.
+2. Click **Run now**. It takes about 2 minutes.
+3. Open the new run and click the task `eda`. You see the code with all tables and charts.
+
+The earlier runs are in the same list, so you can compare the charts.
+
+## 3. See the results of the other jobs
+
+All jobs have already run. Open a job, then the newest run, then a task. You see the code with its output.
+
+| Part of the exercise | Job | Task |
+|---|---|---|
+| Load the data | `favorita-bronze-prod`, `favorita-silver-prod` | one task per file |
+| Join the tables, holidays | `favorita-gold-prod` | `gold_sales` |
+| 3.1 Data analysis | `favorita-eda-prod` | `eda` |
+| 3.1 Second check after the preprocessing | `favorita-ml-prod` | `preprocessing` |
+| Features and train-test split | `favorita-ml-prod` | `sales_features`, `train_test_split` |
+| 3.2 Baseline | `favorita-ml-prod` | `train_baseline` |
+| 3.2 Time series model | `favorita-ml-prod` | `train_base_model` |
+| 3.2 Regression model and hybrids | `favorita-ml-prod` | `train_xgboost`, `train_hybrid_residual`, `train_hybrid_feature` |
+| 3.3 Grid Search and HyperOpt | `favorita-ml-prod` | `train_base_model`, `train_xgboost` |
+| 3.4 Comparison and error analysis | `favorita-dl-prod` | `evaluate_models` |
+| 3.5 Feature importance, SHAP and LIME | `favorita-ml-prod` | `feature_importance` |
+| 3.6 Forecast with the registered model | `favorita-dl-prod` | `evaluate_models`, at the end |
+| Bonus 1: PySpark | `favorita-bronze-prod`, `favorita-silver-prod`, `favorita-gold-prod` | all |
+| Bonus 2: LSTM | `favorita-dl-prod` | `train_lstm`, `explain_lstm` |
+| Bonus 3: Azure and Databricks | no job | folder `infra/terraform` in this repo |
+| Bonus 4: totals that add up | `favorita-dl-prod` | `reconcile_forecasts` |
+
+The DL job uses the same features and the same train-test split as the ML job.
+
+## 4. Run the jobs again
+
+This is not needed to see the results. You can start every job that ends with `-prod` with **Run now**, in this order:
+
+| Job | Time |
 |---|---|
-| `notebooks/` | one folder per step: bronze, silver, gold, ml, dl |
-| `src/` | functions that several notebooks use |
-| `resources/` | the jobs: which notebook runs when, with which parameters |
-| `databricks.yml` | all names of catalogs, schemas and tables, and the dates |
-| `infra/terraform/` | the Azure and Databricks setup |
-| `requirements.txt`, `requirements-lstm.txt` | packages. The jobs install them |
+| 1. `favorita-bronze-prod` | 1 to 2 minutes |
+| 2. `favorita-silver-prod` | 1 to 2 minutes |
+| 3. `favorita-gold-prod` | 1 to 2 minutes |
+| 4. `favorita-eda-prod` | 2 minutes |
+| 5. `favorita-ml-prod` | about 4 hours |
+| 6. `favorita-dl-prod` | about 4 hours |
 
-The branch `main` has the whole pipeline. The data analysis (EDA) is on the branch `eda`, in `notebooks/eda/`.
+Please wait until a job has finished before you start the next one. The DL job needs the tables of the ML job, so never run these two at the same time.
 
-## Open the repo in Databricks
-
-1. Only for a private repo: click your name at the top right → **Settings** → **Linked accounts** and connect your GitHub account.
-2. Open **Workspace** on the left and go to your own folder.
-3. Click **Create** → **Git folder**.
-4. Paste the HTTPS address of this repo (green button **Code** on GitHub), choose **GitHub** and click **Create Git folder**.
-5. To see the data analysis, click the branch name next to the folder name and choose `eda`.
-
-The notebooks in the Git folder show the code without results. The results are in the job runs (next section).
-
-Please start the notebooks through the jobs, because the jobs pass on the table names and dates. If you start the EDA or a model notebook by hand, it stops with `parameter '...' is missing`.
-
-## See the results in our workspace
-
-You need an account in the workspace `dbw-favorita`.
+## 5. Tables, models and charts
 
 | What | Where |
 |---|---|
-| Notebooks with tables and charts | **Jobs & Pipelines** → job → **Runs** → a run → a task |
-| Tables and models | **Catalog** → `favorita_prod` |
-| All charts as PNG | **Catalog** → `favorita_prod` → `eda` or `results` → **Volumes** → `figures` |
-| Tuning, scores and saved models | **Experiments** → search for `favorita` |
+| Tables | **Catalog** → `favorita_prod` |
+| Scores of all models | **Catalog** → `favorita_prod` → `evaluation` → `model_scores` |
+| Best model | **Catalog** → `favorita_prod` → `results` → **Models** → `favorita_sales_forecast`, alias `champion` |
+| Tuning and saved runs | **Experiments** → search for `favorita` |
+| Charts as files | **Catalog** → `favorita_prod` → `eda` or `results` → **Volumes** → `figures` |
 
-The names of the final version end with `-prod`, the names for development with `-dev`.
+## 6. See the code
 
-## Run the data analysis
+The code is on the branch `main`. The data analysis is on the branch `eda`, in `notebooks/eda/eda_sales.ipynb`.
 
-1. Open **Jobs & Pipelines** and click `favorita-eda-prod`.
-2. Click **Run now**. It takes about 2 minutes.
-3. Open the new run and click the task `eda`. The notebook opens with all charts.
-
-Every user of the workspace can start this job. It only reads the tables and writes charts.
-
-## Run everything
-
-Run the jobs in this order. Wait until one has finished before you start the next one.
-
-| Job | What it does | Time |
-|---|---|---|
-| `favorita-bronze-prod` | loads the CSV files into tables | 1 to 2 minutes |
-| `favorita-silver-prod` | sets the column types, removes duplicates | 1 to 2 minutes |
-| `favorita-gold-prod` | joins everything into one table | 1 to 2 minutes |
-| `favorita-eda-prod` | data analysis | 2 minutes |
-| `favorita-ml-prod` | features, split, training and comparison of the models | about 4 hours |
-| `favorita-dl-prod` | LSTM, comparison with the other models | about 4 hours |
-
-## Run it in your own Databricks workspace
-
-The workspace needs Unity Catalog and serverless compute.
-
-1. Create the catalog, the schemas and the folder for the CSV files. Run this in the SQL editor:
-
-   ```sql
-   CREATE CATALOG IF NOT EXISTS favorita_dev;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.favorita;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.bronze;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.silver;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.gold;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.eda;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.preprocessing;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.results;
-   CREATE SCHEMA IF NOT EXISTS favorita_dev.evaluation;
-   CREATE VOLUME IF NOT EXISTS favorita_dev.favorita.raw;
-   ```
-
-2. Download the data of the Kaggle competition "Store Sales - Time Series Forecasting". Upload `train.csv`, `test.csv`, `stores.csv`, `oil.csv`, `holidays_events.csv` and `transactions.csv` to **Catalog** → `favorita_dev` → `favorita` → **Volumes** → `raw`.
-3. Open the repo as a Git folder (see above), branch `main`.
-4. Open `databricks.yml` in the Git folder, click the deployments icon on the left, choose the target `dev` and click **Deploy**. This creates the jobs.
-5. Run the jobs in the order of the table above. Here their names end with `-dev`.
-6. For the data analysis, change to the branch `eda`, deploy again and start `favorita-eda-dev`. It needs the table of the gold job.
-
-Steps 3 to 5 also work in a terminal with the Databricks CLI, in the folder of the repo:
-
-```bash
-databricks auth login --host https://<your-workspace>
-databricks bundle deploy -t dev
-databricks bundle run -t dev favorita_bronze
-databricks bundle run -t dev favorita_silver
-databricks bundle run -t dev favorita_gold
-databricks bundle run -t dev favorita_ml
-databricks bundle run -t dev favorita_dl
-```
-
-## Deployment with GitHub Actions
-
-| Action | Result |
+| Folder | Content |
 |---|---|
-| Push to any branch except `main` | the jobs of this branch are updated in dev |
-| Tag `v*` on `main`, for example `v1.1` | all jobs except the EDA are updated in prod |
-| Tag `v*-eda` on `eda`, for example `v1.0-eda` | the EDA job is updated in prod |
+| `notebooks/` | one folder per step: bronze, silver, gold, ml, dl |
+| `src/` | functions that several notebooks use. The LSTM is in `MyLSTM.py` |
+| `resources/` | the jobs |
 
-A deployment only updates the jobs. It does not start them.
+To open the repo in Databricks:
+
+1. Click your name at the top right → **Settings** → **Linked accounts** and connect your GitHub account.
+2. Click **Workspace** on the left, go to your own folder and click **Create** → **Git folder**.
+3. Paste the HTTPS address from the green button **Code** on GitHub and click **Create Git folder**.
+
