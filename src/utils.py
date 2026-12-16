@@ -81,7 +81,12 @@ def raw_path(catalog: str) -> str:
 def create_schemas(catalog: str, schemas: list[str], raw_schema: str) -> None:
     """Create the catalog, its schemas and the volume for the CSV files. What already exists stays as it is."""
     if not spark.sql(f"SHOW CATALOGS LIKE '{catalog}'").collect():
-        spark.sql(f"CREATE CATALOG IF NOT EXISTS {catalog}")
+        try:
+            spark.sql(f"CREATE CATALOG IF NOT EXISTS {catalog}")
+        except Exception as error:
+            existing = ", ".join(row[0] for row in spark.sql("SHOW CATALOGS").collect())
+            raise RuntimeError(f"The catalog {catalog} does not exist and could not be created. Deploy again with one that "
+                               f"exists: databricks bundle deploy -t own --var=\"catalog=<name>\". You have: {existing}") from error
     for schema in [raw_schema, *schemas]:
         spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{schema}")
     spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{raw_schema}.raw")

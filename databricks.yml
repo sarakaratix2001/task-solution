@@ -21,7 +21,7 @@ include:
 
 variables:
   catalog:
-    description: Catalog created by Terraform for this environment
+    description: Catalog for all tables. For dev and prod it is created by Terraform, for own you have to name one
   bronze_schema:
     description: Schema the tables are written to
     default: bronze
@@ -132,6 +132,11 @@ targets:
     variables:
       catalog: favorita_dev
       secret_scope: favorita-dev
+
+  own:                      # to run the project in another Databricks, see README
+    mode: development
+    variables:              # no catalog here on purpose: the deploy stops until you give one with --var="catalog=..."
+      secret_scope: not-used
 
   prod:
     mode: production
