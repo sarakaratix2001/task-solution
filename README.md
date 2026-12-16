@@ -69,19 +69,5 @@ This also works if all tables were deleted. Only the six CSV files have to be in
 | Tuning and saved runs | **Experiments** → search for `favorita` |
 | Charts as files | **Catalog** → `favorita_prod` → `eda` or `results` → **Volumes** → `figures` |
 
-## 6. See the code
 
-The code is on the branch `main`. The data analysis is on the branch `eda`, in `notebooks/eda/eda_sales.ipynb`.
-
-| Folder | Content |
-|---|---|
-| `notebooks/` | one folder per step: bronze, silver, gold, preprocessing, ml, dl, evaluation |
-| `src/` | functions that several notebooks use. The LSTM is in `MyLSTM.py` |
-| `resources/` | the jobs |
-
-To open the repo in Databricks:
-
-1. Click your name at the top right → **Settings** → **Linked accounts** and connect your GitHub account.
-2. Click **Workspace** on the left, go to your own folder and click **Create** → **Git folder**.
-3. Paste the HTTPS address from the green button **Code** on GitHub and click **Create Git folder**.
 
