@@ -69,28 +69,3 @@ This also works if all tables were deleted. Only the six CSV files have to be in
 | Tuning and saved runs | **Experiments** → search for `favorita` |
 | Charts as files | **Catalog** → `favorita_prod` → `eda` or `results` → **Volumes** → `figures` |
 
-## 6. Run the project in your own Databricks
-
-You do not need this to see the results. It is only for running everything again in another Databricks workspace. The workspace needs Unity Catalog and serverless compute.
-
-1. Clone this repo, install the [Databricks CLI](https://docs.databricks.com/dev-tools/cli/install.html) and sign in to your workspace:
-
-   ```
-   databricks auth login --host <address of your workspace> --profile own
-   ```
-
-2. Show your catalogs and choose one in which you can create schemas. New workspaces already have one, usually with the name of the workspace. `system` and `samples` do not work, because they are read-only.
-
-   ```
-   databricks catalogs list --profile own
-   ```
-
-3. Deploy the jobs with the name of this catalog. Without a name, the deploy stops.
-
-   ```
-   databricks bundle deploy -t own --profile own --var="catalog=<name>"
-   ```
-
-4. Start the job `favorita-bronze-own`. It creates the schemas and then stops, because the CSV files are missing.
-5. Download the [data from Kaggle](https://www.kaggle.com/competitions/store-sales-time-series-forecasting/data) and upload `train.csv`, `test.csv`, `stores.csv`, `oil.csv`, `holidays_events.csv` and `transactions.csv` to **Catalog** → your catalog → `favorita` → **Volumes** → `raw`.
-6. Start `favorita-bronze-own` again, then the other jobs in the order of section 4. Their names end with `-own`. The data analysis is not included, its job is on the branch `eda`.
